@@ -212,15 +212,12 @@ async function oyna(browser, url, tarz, ayar, klasor) {
       bellek.denenen.add(o.id);
       sonTiklanan = o.etiket;
       bellek.sayac.set(o.id, (bellek.sayac.get(o.id) || 0) + 1);
-      await page.evaluate((id) => { const el = document.querySelector(`[data-atm-id="${id}"]`); el && el.scrollIntoView({ block: "center" }); }, o.id).catch(() => {});
-      const kutu = await page.evaluate((id) => { const el = document.querySelector(`[data-atm-id="${id}"]`); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, o.id).catch(() => null);
-      if (!kutu) continue;
-      if (o.yazilir) {
-        await page.mouse.click(kutu.x, kutu.y);
-        await page.keyboard.type(/mail/i.test(o.etiket) ? "test@ornek.com" : "Deneme 12", { delay: 20 });
-      } else {
-        await page.mouse.click(kutu.x, kutu.y);
-      }
+      // Playwright öğenin gerçek ekran noktasına basar (sayfa yakınlaştırılmış olsa bile).
+      // force: üstünde başka öğe varsa dokunuş gerçek oyuncudaki gibi o öğeye gider.
+      const hedefOge = page.locator(`[data-atm-id="${o.id}"]`).first();
+      const basildi = await hedefOge.click({ force: true, timeout: 3000 }).then(() => true, () => false);
+      if (!basildi) continue;
+      if (o.yazilir) await page.keyboard.type(/mail/i.test(o.etiket) ? "test@ornek.com" : "Deneme 12", { delay: 20 });
       if (sonuc.ilkDokunusSaniye == null) sonuc.ilkDokunusSaniye = sn();
       // Tepkiyi bekle: değişim olursa erken çık.
       let tepki = null;
