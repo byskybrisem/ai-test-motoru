@@ -221,8 +221,7 @@ async function oyna(browser, url, tarz, ayar, klasor) {
   }
   await page.waitForTimeout(400);
   sonuc.cerez = await cerezKapat(page);
-  await animasyonBekle(page, 4000);
-  // İlk basılabilir öğe ne zaman çıktı?
+  // İlk basılabilir öğe ne zaman çıktı? (animasyon beklemesi bu süreye katılmaz)
   let durum;
   for (;;) {
     durum = await page.evaluate(sayfayiOku, ayar.genislik).catch(() => ({ ogeler: [], tasanlar: [], metin: "" }));
@@ -231,6 +230,8 @@ async function oyna(browser, url, tarz, ayar, klasor) {
   }
   const acilis = Date.now() - basla;
   if (acilis > 3000) await olay("yavas-acilis", "", `İlk basılabilir öğe ${Math.round(acilis / 100) / 10} saniyede göründü`);
+  await animasyonBekle(page, 4000);
+  durum = await page.evaluate(sayfayiOku, ayar.genislik).catch(() => durum);
   sonuc.kareler.push(await kareAl(page, klasor, `${tarz}-0-acilis`));
 
   const bellek = { denenen: new Set(), sayac: new Map(), rastgele: rng(ayar.tohum + tarz.length) };
