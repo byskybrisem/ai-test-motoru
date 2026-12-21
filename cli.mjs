@@ -27,3 +27,12 @@ const { bulgular, ozet, ai } = await raporYaz(sonuc, values.cikti);
 console.log(ozet);
 console.log(`${bulgular.length} bulgu · tarayıcı ${sonuc.tarayiciSaniye} sn · ${ai ? "AI özetli" : "AI yok"} · ${values.cikti}/rapor.html`);
 for (const b of bulgular.slice(0, 12)) console.log(`- [${b.puan}] ${b.tur} ${b.etiket ? `"${b.etiket}"` : ""} (${b.tarzlar.join(",")})${b.ayrinti ? " · " + b.ayrinti.slice(0, 140) : ""}`);
+
+if (process.env.ATM_KARE_LOG) {
+  const { readFileSync } = await import("node:fs");
+  for (const b of bulgular.filter((x) => x.kare).slice(0, Number(process.env.ATM_KARE_LOG) || 3)) {
+    console.log(`=====KARE ${b.kare}=====`);
+    console.log(readFileSync(`${values.cikti}/kareler/${b.kare}`).toString("base64"));
+    console.log("=====SON=====");
+  }
+}

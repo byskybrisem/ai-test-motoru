@@ -34,7 +34,7 @@ jobs:
         run: |
           node fab/qa/webtest/serve.mjs fab/dist-web 8081 &
           for i in $(seq 1 30); do curl -sf http://localhost:8081/ >/dev/null && break; sleep 1; done
-          node cli.mjs http://localhost:8081/ --hedef-tikla "İLK ÜRETİMİ BAŞLAT" --cikti rapor-fabrikator
+          ATM_KARE_LOG=4 node cli.mjs http://localhost:8081/ --hedef-tikla "İLK ÜRETİMİ BAŞLAT" --cikti rapor-fabrikator
       - uses: actions/upload-artifact@v4
         if: always()
         with:

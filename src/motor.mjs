@@ -54,7 +54,14 @@ function sayfayiOku(genislik) {
       const tamEkran = ur && ur.width * ur.height > 0.6 * vw * vh; // açık menü arka planı gibi
       const pencere = (ust && ust.closest && ust.closest("dialog[open],[role=dialog],[aria-modal=true]")) || (tamEkran ? ust : null);
       // Açık bir pencerenin arkasında kalmak normaldir; sadece pencere dışından örtülme hata sayılır.
-      if (ust && ust !== el && !el.contains(ust) && !ust.contains(el) && !(pencere && !pencere.contains(el))) { ortulu = true; ortuluBy = tanimla(ust); }
+      if (ust && ust !== el && !el.contains(ust) && !ust.contains(el) && !(pencere && !pencere.contains(el))) {
+        ortulu = true; ortuluBy = tanimla(ust);
+        // Örten katman: üstteki öğenin en dıştaki sabit/mutlak konumlu atası (açılış penceresi, rehber kartı).
+        let k = ust;
+        for (let e = ust; e && e !== document.body; e = e.parentElement) { const p = getComputedStyle(e).position; if (p === "fixed" || p === "absolute") k = e; }
+        if (!k.getAttribute("data-atm-k")) { window.__atmK = (window.__atmK || 0) + 1; k.setAttribute("data-atm-k", "k" + window.__atmK); }
+        var katman = k.getAttribute("data-atm-k");
+      }
     }
     const tag = el.tagName.toLowerCase();
     const kontrol = tag === "label" || tag === "select" || (tag === "input" && ["checkbox", "radio", "range"].includes(el.type));
@@ -62,8 +69,13 @@ function sayfayiOku(genislik) {
     // Güvenlik: gerçek sitelerde form göndermez, satın almaz, silmez, başka siteye gitmez.
     const riskli = ((el.type === "submit" || el.type === "image") && !!el.form) || el.type === "file" || /g[öo]nder|submit|sat[ıi]n al|[öo]deme|[öo]de\b|sepete|kay[ıi]t ol|[üu]ye ol|sign ?up|register|buy|pay\b|checkout|\bsil\b|delete|abone|subscribe|[çc][ıi]k[ıi][şs] yap|log ?out/i.test(etiket)
       || (tag === "a" && el.href && new URL(el.href, location.href).origin !== location.origin);
-    ogeler.push({ id, etiket, tag, yazilir, metinAlani: yazilir && !kontrol, riskli, x: r.left, y: r.top + scrollY, w: r.width, h: r.height, inView, ortulu, ortuluBy });
+    ogeler.push({ katman: ortulu ? katman : null, id, etiket, tag, yazilir, metinAlani: yazilir && !kontrol, riskli, x: r.left, y: r.top + scrollY, w: r.width, h: r.height, inView, ortulu, ortuluBy });
   }
+  // Aynı katman 4 ya da daha fazla düğmeyi örtüyorsa bu bir açılış penceresidir: tek tek hata sayma.
+  const katmanSay = {};
+  for (const o of ogeler) if (o.katman) katmanSay[o.katman] = (katmanSay[o.katman] || 0) + 1;
+  const pencereler = Object.keys(katmanSay).filter((k) => katmanSay[k] >= 4);
+  for (const o of ogeler) if (o.katman && pencereler.includes(o.katman)) { o.ortulu = false; o.pencereArkasi = true; }
   const tasanlar = [];
   for (const el of document.querySelectorAll("body *")) {
     if (tasanlar.length >= 10) break;
@@ -78,6 +90,7 @@ function sayfayiOku(genislik) {
     if (kesik || disari) tasanlar.push({ etiket: metin.replace(/\s+/g, " ").slice(0, 50), x: r.left, y: r.top + scrollY, w: r.width, h: r.height });
   }
   const metin = (document.body ? document.body.innerText : "").replace(/\s+/g, " ").slice(0, 4000);
+  for (const o of ogeler) if (o.pencereArkasi) o.inView = false;
   return {
     ogeler,
     tasanlar,
