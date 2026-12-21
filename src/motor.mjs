@@ -54,7 +54,10 @@ function sayfayiOku(genislik) {
     }
     const tag = el.tagName.toLowerCase();
     const yazilir = (tag === "textarea" || (tag === "input" && !["button", "submit", "checkbox", "radio", "range", "file", "reset", "image"].includes(el.type))) || el.isContentEditable;
-    ogeler.push({ id, etiket, tag, yazilir, x: r.left, y: r.top + scrollY, w: r.width, h: r.height, inView, ortulu, ortuluBy });
+    // Güvenlik: gerçek sitelerde form göndermez, satın almaz, silmez, başka siteye gitmez.
+    const riskli = el.type === "submit" || el.type === "file" || /g[öo]nder|submit|sat[ıi]n al|[öo]deme|[öo]de\b|sepete|kay[ıi]t ol|[üu]ye ol|sign ?up|register|buy|pay\b|checkout|\bsil\b|delete|abone|subscribe|[çc][ıi]k[ıi][şs] yap|log ?out/i.test(etiket)
+      || (tag === "a" && el.href && new URL(el.href, location.href).origin !== location.origin);
+    ogeler.push({ id, etiket, tag, yazilir, riskli, x: r.left, y: r.top + scrollY, w: r.width, h: r.height, inView, ortulu, ortuluBy });
   }
   const tasanlar = [];
   for (const el of document.querySelectorAll("body *")) {
@@ -183,7 +186,7 @@ async function oyna(browser, url, tarz, ayar, klasor) {
       break;
     }
 
-    const adaylar = durum.ogeler.filter((o) => !tehlikeli.has(o.etiket));
+    const adaylar = durum.ogeler.filter((o) => !tehlikeli.has(o.etiket) && !(o.riskli && !ayar.riskliyeBas));
     // Her şey denendiyse, işe yarayan düğmelere yeniden basılabilir (ör. İLERİ, SAT).
     if (adaylar.length && adaylar.every((o) => bellek.denenen.has(o.id))) for (const o of adaylar) if (verimli.has(o.id)) bellek.denenen.delete(o.id);
     const karar = sec(tarz, { items: adaylar }, bellek);
@@ -244,6 +247,7 @@ async function oyna(browser, url, tarz, ayar, klasor) {
     }
     const bosSure = (Date.now() - sonIlerleme) / 1000;
     if (bosSure > sonuc.enUzunBosSaniye) sonuc.enUzunBosSaniye = Math.round(bosSure * 10) / 10;
+    if (new URL(page.url()).origin !== new URL(url).origin) await page.goBack({ timeout: 5000 }).catch(() => page.goto(url).catch(() => {}));
     durum = await page.evaluate(sayfayiOku, ayar.genislik).catch(() => ({ ogeler: [], tasanlar: [], metin: "" }));
     const yeniImza = imza(durum);
     if (yeniImza !== durumImza) { sonuc.gecis++; durumImza = yeniImza; bellek.denenen.clear(); verimli.clear(); }
