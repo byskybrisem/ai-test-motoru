@@ -14,3 +14,9 @@ Son durum (2026-12-21):
 Kurallar: olvex.com.tr'ye yayın ve her türlü harcama Eren'in onayıyla. Depoya anahtar ya da sır yazılmaz.
 
 Sıradaki: kalan yanlış alarmlar (geçici bildirim kutusu, sabit nav), FABRİKATÖR sonuçlarını canlı panel verisiyle karşılaştırmak, Eren onaylarsa olvex.com.tr'den link girişi.
+
+## 21 Aralık akşam
+- olvex.com.tr ana sayfası = Test Botları (OLVEX deposu main 7e11365). Test et kutusu: OLVEX'te functions/api/bot-test.js -> bu depoda site-test.yml (workflow_dispatch) -> sonuç iş kaydındaki ATM_SONUC_JSON satırından okunur. Sınırlar: günde 30, kişi başı 3, aynı anda 4. DB yok.
+- Kutu, Cloudflare Pages'te BOT_TEST_GITHUB_TOKEN sırrı (yalnız bu depo, Actions okuma+yazma) tanımlanana kadar "yakında" der. Sırrı Eren ekler.
+- Yanlış alarm: tek botun gördüğü gürültülü bulgular ayrı (analiz.ayir). 10 uygulamada 90 -> 34 bulgu, demo 8/8.
+- Tuval: kod var (ekranın %40'ından büyük canvas'a dokunma), ama yılan oyununda canvas hiç algılanmadı; çözülmedi.
