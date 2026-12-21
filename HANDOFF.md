@@ -20,3 +20,12 @@ Sıradaki: kalan yanlış alarmlar (geçici bildirim kutusu, sabit nav), FABRİK
 - Kutu, Cloudflare Pages'te BOT_TEST_GITHUB_TOKEN sırrı (yalnız bu depo, Actions okuma+yazma) tanımlanana kadar "yakında" der. Sırrı Eren ekler.
 - Yanlış alarm: tek botun gördüğü gürültülü bulgular ayrı (analiz.ayir). 10 uygulamada 90 -> 34 bulgu, demo 8/8.
 - Tuval: kod var (ekranın %40'ından büyük canvas'a dokunma), ama yılan oyununda canvas hiç algılanmadı; çözülmedi.
+
+## 21 Aralık gece: beta güvenlik modeli
+- Yalnız sahipliği doğrulanmış https test ortamları. OLVEX hesabı gerekir. Kod: hesap + tam origin, 24 saat, tek kullanımlık
+  (tek kullanım mevcut auth_rate_limits tablosunda işaretlenir, göç yok). Kanıt: /.well-known/testbotlari.txt (varsayılan) ya da _testbotlari TXT.
+  Doğrula -> 7 günlük imzalı yetki. Her testte yetki + kanıt yeniden okunur; iş akışı da kapsam-kontrol.mjs ile ikinci kez bakar.
+- Bot: --kapsam ile origin dışı gezinme, dışarıya GET olmayan istek ve soket engelli; riskli düğmeler (ödeme, şifre, davet, paylaş vb.) basılmaz.
+- "Demoyu dene": girişsiz, hedef iş akışında sabit (olvex.com.tr/test-ortami), 6 saat önbellek.
+- Canlı: OLVEX main'de, ama BOT_TEST_GITHUB_TOKEN Cloudflare sırrı olmadan tüm uçlar 503 "kapalı". Sırrı ekleme Eren'in işi.
+- Doğrulandı: OLVEX 12 birim testi + verify/browser/admin smoke; motor kapsam testi (dışarı 0 istek); doğrulanmamış hedef ve kapsam dışı adres iş akışında bot başlamadan reddedildi; sabit demo canlı test ortamında rapor döndürdü.
