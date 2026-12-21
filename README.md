@@ -23,3 +23,7 @@ GitHub'da her push'ta `.github/workflows/motor.yml` önce bilerek hatalı demo u
 ## Testler
 
 `npm test` tarayıcı olmadan çalışan mantık testleri. `node test/demo-dogrula.mjs` demo raporunda 8 hatadan kaçının bulunduğunu sayar.
+
+## Telefondan link testi
+
+GitHub'da depoda **Issues → New issue → Linki test et** formunu aç, adresi yapıştır, gönder. 5 bot çalışır, rapor birkaç dakikada aynı sayfaya yorum olarak gelir. Sadece depo sahibinin açtığı kayıtlar çalışır. Ekran görüntülü tam rapor, yorumdaki çalıştırma sayfasının altındaki **test-raporu** dosyasıdır.
