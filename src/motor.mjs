@@ -55,7 +55,9 @@ function sayfayiOku(genislik) {
       const pencere = (ust && ust.closest && ust.closest("dialog[open],[role=dialog],[aria-modal=true]")) || (tamEkran ? ust : null);
       // Açık bir pencerenin arkasında kalmak normaldir; sadece pencere dışından örtülme hata sayılır.
       // Üstte yapışık duran başlık/sahne altına kaymış öğe örtülü değildir, sadece kaydırılmıştır.
-      const ustteSabit = ur && ur.top < vh * 0.3 && ur.top + ur.height / 2 < cy;
+      const ustteSabit = (ur && ur.top < vh * 0.3 && ur.top + ur.height / 2 < cy)
+        // Altta ince sekme çubuğu altına kaymış öğe de öyle.
+        || (ur && ur.bottom > vh * 0.85 && ur.height < vh * 0.15 && ur.top + ur.height / 2 > cy);
       if (ust && ust !== el && !el.contains(ust) && !ust.contains(el) && ustteSabit) baslikAlti = true;
       else if (ust && ust !== el && !el.contains(ust) && !ust.contains(el) && !(pencere && !pencere.contains(el))) {
         ortulu = true; ortuluBy = tanimla(ust);
