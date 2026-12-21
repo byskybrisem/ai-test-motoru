@@ -26,4 +26,4 @@ const sonuc = await calistir(url, {
 const { bulgular, ozet, ai } = await raporYaz(sonuc, values.cikti);
 console.log(ozet);
 console.log(`${bulgular.length} bulgu · tarayıcı ${sonuc.tarayiciSaniye} sn · ${ai ? "AI özetli" : "AI yok"} · ${values.cikti}/rapor.html`);
-for (const b of bulgular.slice(0, 8)) console.log(`- [${b.puan}] ${b.tur} ${b.etiket ? `"${b.etiket}"` : ""} (${b.tarzlar.join(",")})`);
+for (const b of bulgular.slice(0, 12)) console.log(`- [${b.puan}] ${b.tur} ${b.etiket ? `"${b.etiket}"` : ""} (${b.tarzlar.join(",")})${b.ayrinti ? " · " + b.ayrinti.slice(0, 140) : ""}`);

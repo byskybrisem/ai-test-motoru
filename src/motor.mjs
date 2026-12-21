@@ -55,7 +55,7 @@ function sayfayiOku(genislik) {
     const tag = el.tagName.toLowerCase();
     const yazilir = (tag === "textarea" || (tag === "input" && !["button", "submit", "checkbox", "radio", "range", "file", "reset", "image"].includes(el.type))) || el.isContentEditable;
     // Güvenlik: gerçek sitelerde form göndermez, satın almaz, silmez, başka siteye gitmez.
-    const riskli = el.type === "submit" || el.type === "file" || /g[öo]nder|submit|sat[ıi]n al|[öo]deme|[öo]de\b|sepete|kay[ıi]t ol|[üu]ye ol|sign ?up|register|buy|pay\b|checkout|\bsil\b|delete|abone|subscribe|[çc][ıi]k[ıi][şs] yap|log ?out/i.test(etiket)
+    const riskli = ((el.type === "submit" || el.type === "image") && !!el.form) || el.type === "file" || /g[öo]nder|submit|sat[ıi]n al|[öo]deme|[öo]de\b|sepete|kay[ıi]t ol|[üu]ye ol|sign ?up|register|buy|pay\b|checkout|\bsil\b|delete|abone|subscribe|[çc][ıi]k[ıi][şs] yap|log ?out/i.test(etiket)
       || (tag === "a" && el.href && new URL(el.href, location.href).origin !== location.origin);
     ogeler.push({ id, etiket, tag, yazilir, riskli, x: r.left, y: r.top + scrollY, w: r.width, h: r.height, inView, ortulu, ortuluBy });
   }
