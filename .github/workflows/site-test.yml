@@ -1,45 +1,54 @@
 name: Site testi (olvex.com.tr Test et kutusu)
-run-name: site ${{ inputs.kimlik }} ${{ inputs.kisi }}
+run-name: site ${{ inputs.kimlik }} ${{ inputs.demo == '1' && 'demo' || inputs.kisi }}
 on:
   workflow_dispatch:
     inputs:
       url: { description: "Test edilecek adres", required: true, type: string }
       kimlik: { description: "Test kimliği", required: true, type: string }
-      kisi: { description: "Kişi özeti", required: false, type: string, default: "" }
+      kisi: { description: "Hesap özeti", required: false, type: string, default: "" }
       kapsam: { description: "Doğrulanmış tam origin", required: true, type: string }
-      belirtec: { description: "DNS TXT belirteci", required: true, type: string }
+      kanit: { description: "dosya, dns ya da demo", required: true, type: string }
+      kod: { description: "Doğrulama kodu", required: true, type: string }
+      demo: { description: "1 ise sabit demo", required: false, type: string, default: "0" }
 permissions:
   contents: read
+env:
+  DEMO_URL: https://olvex.com.tr/test-ortami/
+  DEMO_KAPSAM: https://olvex.com.tr
 jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Sahiplik ve kapsam kontrolü
+      - name: Hedef, sahiplik ve kapsam kontrolü
+        id: hedef
         env:
-          URL_ADRES: ${{ inputs.url }}
-          KAPSAM: ${{ inputs.kapsam }}
-          BELIRTEC: ${{ inputs.belirtec }}
-        run: node scripts/kapsam-kontrol.mjs
+          GIRDI_URL: ${{ inputs.url }}
+          GIRDI_KAPSAM: ${{ inputs.kapsam }}
+          KANIT: ${{ inputs.kanit }}
+          KOD: ${{ inputs.kod }}
+          DEMO: ${{ inputs.demo }}
+          KIMLIK: ${{ inputs.kimlik }}
+        run: |
+          [[ "$KIMLIK" =~ ^[a-f0-9]{12}$ ]] || { echo "KAPSAM_RED kimlik"; exit 1; }
+          if [ "$DEMO" = "1" ]; then
+            # Demo: hedef burada sabit, girdideki adres kullanılmaz.
+            echo "url=$DEMO_URL" >> "$GITHUB_OUTPUT"; echo "kapsam=$DEMO_KAPSAM" >> "$GITHUB_OUTPUT"
+          else
+            URL_ADRES="$GIRDI_URL" KAPSAM="$GIRDI_KAPSAM" node scripts/kapsam-kontrol.mjs
+            echo "url=$GIRDI_URL" >> "$GITHUB_OUTPUT"; echo "kapsam=$GIRDI_KAPSAM" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Adresi doğrula
-        id: adres
-        env:
-          ISSUE_BODY: "### Adres\n\n${{ inputs.url }}"
-        run: node scripts/issue-oku.mjs
       - name: Botları çalıştır
-        if: steps.adres.outputs.url != ''
         env:
-          KIMLIK: ${{ inputs.kimlik }}
-          URL: ${{ steps.adres.outputs.url }}
-          KAPSAM: ${{ inputs.kapsam }}
+          URL: ${{ steps.hedef.outputs.url }}
+          KAPSAM: ${{ steps.hedef.outputs.kapsam }}
         run: |
-          [[ "$KIMLIK" =~ ^[a-f0-9]{12}$ ]] || exit 1
           node cli.mjs "$URL" --cikti rapor --sure-sn 100 --kapsam "$KAPSAM" || true
           node scripts/site-sonuc.mjs rapor
