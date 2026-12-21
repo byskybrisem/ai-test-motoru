@@ -158,7 +158,10 @@ async function oyna(browser, url, tarz, ayar, klasor) {
   sonuc.kareler.push(await kareAl(page, klasor, `${tarz}-0-acilis`));
 
   const bellek = { denenen: new Set(), sayac: new Map(), rastgele: rng(ayar.tohum + tarz.length) };
-  let durumImza = page.url() + "|" + ozet(durum.metin) + "|" + durum.ogeler.length;
+  // Ekranın yapısı: adres + basılabilir öğelerin yazıları. Kasa gibi değişen sayılar yapıyı değiştirmez.
+  const imza = (d) => page.url() + "|" + ozet(d.ogeler.map((o) => o.etiket).sort().join("¦"));
+  let durumImza = imza(durum);
+  const verimli = new Set();
   let sonIlerleme = Date.now();
   let artArdaOlu = 0;
   let sonEtiket = "", ayniEtiketSayi = 0, sonTiklanan = "", yenidenAcma = 0;
@@ -180,7 +183,10 @@ async function oyna(browser, url, tarz, ayar, klasor) {
       break;
     }
 
-    const karar = sec(tarz, { items: durum.ogeler.filter((o) => !tehlikeli.has(o.etiket)) }, bellek);
+    const adaylar = durum.ogeler.filter((o) => !tehlikeli.has(o.etiket));
+    // Her şey denendiyse, işe yarayan düğmelere yeniden basılabilir (ör. İLERİ, SAT).
+    if (adaylar.length && adaylar.every((o) => bellek.denenen.has(o.id))) for (const o of adaylar) if (verimli.has(o.id)) bellek.denenen.delete(o.id);
+    const karar = sec(tarz, { items: adaylar }, bellek);
     sonuc.adim++;
     const onceDegisim = await page.evaluate(() => window.__atmDegisim).catch(() => 0);
     const onceUrl = page.url();
@@ -193,7 +199,7 @@ async function oyna(browser, url, tarz, ayar, klasor) {
       await page.goBack({ timeout: 3000 }).catch(() => {});
       await page.waitForTimeout(ayar.bekleme);
       const yeni = await page.evaluate(sayfayiOku, ayar.genislik).catch(() => durum);
-      if (page.url() + "|" + ozet(yeni.metin) + "|" + yeni.ogeler.length === onceImza) {
+      if (imza(yeni) === onceImza) {
         await olay("cikmaz-ekran", sonTiklanan, durum.ogeler.length ? `“${sonTiklanan}” sonrası bütün düğmeler denendi, geri dönülemedi` : `“${sonTiklanan}” sonrası ekranda basılacak hiçbir şey yok`);
         // Gerçek oyuncu gibi uygulamayı yeniden açar, bu düğmeye bir daha basmaz.
         if (++yenidenAcma > 3 || !sonTiklanan) break;
@@ -230,6 +236,7 @@ async function oyna(browser, url, tarz, ayar, klasor) {
         await olay("olu-dugme", o.etiket, o.ortulu ? `Dokunuş üstteki öğeye gitti (${o.ortuluBy})` : "Dokununca ekranda hiçbir şey değişmedi", { x: o.x, y: o.y, w: o.w, h: o.h });
       } else {
         artArdaOlu = 0;
+        verimli.add(o.id);
         sonIlerleme = Date.now();
         if (tepki > 1500) await olay("yavas-tepki", o.etiket, `${Math.round(tepki / 100) / 10} saniye sonra tepki verdi`);
         if (hedefTik && sonuc.hedefSaniye == null && etiketEslesir(o.etiket, hedefTik)) sonuc.hedefSaniye = sn();
@@ -241,8 +248,8 @@ async function oyna(browser, url, tarz, ayar, klasor) {
     const bosSure = (Date.now() - sonIlerleme) / 1000;
     if (bosSure > sonuc.enUzunBosSaniye) sonuc.enUzunBosSaniye = Math.round(bosSure * 10) / 10;
     durum = await page.evaluate(sayfayiOku, ayar.genislik).catch(() => ({ ogeler: [], tasanlar: [], metin: "" }));
-    const yeniImza = page.url() + "|" + ozet(durum.metin) + "|" + durum.ogeler.length;
-    if (yeniImza !== durumImza) { sonuc.gecis++; durumImza = yeniImza; bellek.denenen.clear(); }
+    const yeniImza = imza(durum);
+    if (yeniImza !== durumImza) { sonuc.gecis++; durumImza = yeniImza; bellek.denenen.clear(); verimli.clear(); }
   }
   if ((hedefMetni || hedefTik) && sonuc.hedefSaniye == null) await olay("hedefe-ulasilamadi", hedefTik || hedefMetni, `${sonuc.adim} adımda hedefe varılamadı`);
   sonuc.kareler.push(await kareAl(page, klasor, `${tarz}-son`));
