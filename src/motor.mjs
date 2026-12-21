@@ -377,7 +377,7 @@ export async function calistir(url, secenekler) {
   const ayar = { ...VARSAYILAN, ...secenekler };
   const klasor = join(ayar.cikti, "kareler");
   await mkdir(klasor, { recursive: true });
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--ignore-gpu-blocklist"] }) // WebGL oyunları için yazılım GPU;
   const basla = Date.now();
   try {
     const sonuclar = await Promise.all(ayar.tarzlar.map((t) => oyna(browser, url, t, ayar, klasor)));
