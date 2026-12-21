@@ -18,7 +18,7 @@ jobs:
       - name: Bilerek hatalı demo uygulamayı test et
         run: |
           npx --yes http-server@14 demo -p 8080 -s &
-          sleep 3
+          for i in $(seq 1 30); do curl -sf http://localhost:8080/ >/dev/null && break; sleep 1; done
           node cli.mjs http://localhost:8080/ --hedef-tikla "İLK ÜRETİMİ BAŞLAT" --cikti rapor-demo
           node test/demo-dogrula.mjs rapor-demo/bulgular.json
       - name: hedefler.json'daki adresleri test et
