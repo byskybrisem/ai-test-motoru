@@ -6,10 +6,11 @@ Son durum (2026-12-21):
 - FABRİKATÖR web derlemesi (1.3.2 / 44c, sabit commit) `fabrikator-demo.yml` ile oynatılıyor: 5 bottan 2'si ilk üretime ulaştı (en hızlı 6 sn), 22 bulgu. Rehber kartının içerik örtmesi en güçlü sinyal.
 - Telefondan: Issues → "Linki test et" formu (sadece depo sahibi tetikler).
 
-İş bölümü (Eren onayladı):
-- Claude: `src/`, `scripts/`, `.github/`
-- Ortak: sadece `site/` (tanıtım sayfası, TR/EN, sunucusuz) ve 10-15 herkese açık vibe coding uygulama linki. Ayrı dalda gönderir, main'e kendisi birleştirmez.
+İş bölümü: ortak bu işte yok (Eren, 21 Aralık). Hepsini Claude yapıyor.
+- `site/index.html`: TR/EN statik tanıtım sayfası. Yayınlanmadı; bekleme listesi adresi boş (Eren belirleyecek).
+- `toplu-hedefler.json` + `toplu-test.yml`: 9 herkese açık Lovable/Bolt uygulaması + olvex.com.tr. `src/**` değişince yeniden koşar.
+- Toplu test, ilk tur 186 bulgu; logo linki, kaydırma, kayan bant, iki noktalı örtülme düzeltmeleriyle 111'e indi (demo 8/8 korundu).
 
 Kurallar: olvex.com.tr'ye yayın ve her türlü harcama Eren'in onayıyla. Depoya anahtar ya da sır yazılmaz.
 
-Sıradaki: ortağın link listesiyle 10 gerçek uygulamada çalıştırıp yanlış alarmları azaltmak; FABRİKATÖR sonuçlarını canlı panel verisiyle karşılaştırmak.
+Sıradaki: kalan yanlış alarmlar (geçici bildirim kutusu, sabit nav), FABRİKATÖR sonuçlarını canlı panel verisiyle karşılaştırmak, Eren onaylarsa olvex.com.tr'den link girişi.
