@@ -94,7 +94,7 @@ function ozet(s) {
 }
 
 async function kareAl(page, klasor, ad, kutu) {
-  const dosya = join(klasor, ad + ".png");
+  const dosya = join(klasor, ad + ".jpg");
   try {
     if (kutu) {
       await page.evaluate((k) => {
@@ -104,9 +104,9 @@ async function kareAl(page, klasor, ad, kutu) {
         document.body.appendChild(d);
       }, kutu);
     }
-    await page.screenshot({ path: dosya });
+    await page.screenshot({ path: dosya, type: "jpeg", quality: 60 });
     if (kutu) await page.evaluate(() => document.querySelectorAll("[data-atm-katman]").forEach((d) => d.remove()));
-    return ad + ".png";
+    return ad + ".jpg";
   } catch {
     return null;
   }

@@ -27,7 +27,8 @@ for (const t of v.tarzlar) satirlar.push(`| ${ad[t.tarz] || t.tarz} | ${t.adim} 
 const cerez = v.tarzlar.find((t) => t.cerez);
 satirlar.push("");
 if (cerez) satirlar.push(`Botlar önce çerez bandını kapattı (“${cerez.cerez}”).`);
-satirlar.push(`Ekran görüntülü tam rapor: ${calistirmaAdresi} sayfasının altındaki **test-raporu** dosyası.`);
+if (v.ai) satirlar.push(`Özeti ${v.ai.model} yazdı.`);
+satirlar.push(`Ekran görüntülü tam rapor: ${calistirmaAdresi} sayfasının altındaki **test-raporu** dosyası (içindeki rapor.html tek başına açılır).`);
 satirlar.push("");
 satirlar.push("_Kurallı test botları: yazıyı anlamaz, sıkılmayı ya da eğlenceyi ölçemez. Form göndermez, satın almaz, başka siteye gitmez._");
 console.log(satirlar.join("\n"));

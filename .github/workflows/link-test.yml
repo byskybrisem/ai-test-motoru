@@ -41,7 +41,11 @@ jobs:
         env:
           URL: ${{ steps.oku.outputs.url }}
           HEDEF: ${{ steps.oku.outputs.hedef }}
-        run: node cli.mjs "$URL" ${HEDEF:+--hedef-tikla "$HEDEF"} --cikti rapor || true
+          # İsteğe bağlı: depo ayarlarında ANTHROPIC_API_KEY sırrı varsa tek ucuz AI özeti yazılır.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ]; then export ATM_AI=1; fi
+          node cli.mjs "$URL" ${HEDEF:+--hedef-tikla "$HEDEF"} --cikti rapor || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
