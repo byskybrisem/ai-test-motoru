@@ -1,0 +1,43 @@
+name: FABRİKATÖR web demosu
+# Eren'in kendi oyunu FABRİKATÖR'ün web derlemesini (1.3.2 / 44c, sabit commit) kurup botlarla oynatır.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/fabrikator-demo.yml']
+permissions:
+  contents: read
+jobs:
+  oyna:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: byskybrisem/fabrikator
+          ref: 99a1373b5191af1a8cd37e71cd3fd33605fb0969
+          path: fab
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: FABRİKATÖR'ü web için derle
+        working-directory: fab
+        run: |
+          npm ci --no-audit --no-fund
+          npm i --no-save --no-audit --no-fund react-native-web@~0.21.4 react-dom@19.3.0
+          node -e "const f='app.json',d=JSON.parse(require('fs').readFileSync(f));d.expo.platforms.push('web');require('fs').writeFileSync(f,JSON.stringify(d,null,2))"
+          cp qa/webtest/metro.config.js metro.config.js
+          EXPO_OFFLINE=1 npx expo export --platform web --output-dir dist-web
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Botları oynat
+        run: |
+          node fab/qa/webtest/serve.mjs fab/dist-web 8081 &
+          for i in $(seq 1 30); do curl -sf http://localhost:8081/ >/dev/null && break; sleep 1; done
+          node cli.mjs http://localhost:8081/ --hedef-tikla "İLK ÜRETİMİ BAŞLAT" --cikti rapor-fabrikator
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fabrikator-raporu
+          path: rapor-fabrikator/
+          retention-days: 14
