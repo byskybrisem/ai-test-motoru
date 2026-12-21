@@ -1,0 +1,59 @@
+name: Link test et
+on:
+  issues:
+    types: [opened]
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: link-test
+  cancel-in-progress: false
+jobs:
+  test:
+    # Sadece depo sahibinin açtığı "test" etiketli kayıtlar çalışır; başkası tetikleyemez.
+    if: github.event.issue.user.login == github.repository_owner && contains(github.event.issue.labels.*.name, 'test')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: oku
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: node scripts/issue-oku.mjs
+      - name: Adres geçersizse yaz ve dur
+        if: steps.oku.outputs.hata != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HATA: ${{ steps.oku.outputs.hata }}
+          NO: ${{ github.event.issue.number }}
+        run: gh issue comment "$NO" --repo "$GITHUB_REPOSITORY" --body "$HATA" && exit 1
+      - name: Başladığını yaz
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NO: ${{ github.event.issue.number }}
+        run: gh issue comment "$NO" --repo "$GITHUB_REPOSITORY" --body "5 test botu başladı, rapor birkaç dakika içinde bu sayfaya gelecek."
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Botları çalıştır
+        env:
+          URL: ${{ steps.oku.outputs.url }}
+          HEDEF: ${{ steps.oku.outputs.hedef }}
+        run: node cli.mjs "$URL" ${HEDEF:+--hedef-tikla "$HEDEF"} --cikti rapor || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-raporu
+          path: rapor/
+          retention-days: 14
+      - name: Raporu yaz
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NO: ${{ github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          node scripts/yorum-yaz.mjs rapor/bulgular.json "$RUN_URL" > yorum.md
+          gh issue comment "$NO" --repo "$GITHUB_REPOSITORY" --body-file yorum.md

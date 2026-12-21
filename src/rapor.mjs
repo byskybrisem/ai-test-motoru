@@ -74,6 +74,7 @@ export async function raporYaz(sonuc, klasor) {
 <h2>Botlar ne yaptı</h2><table><tr><th>Bot</th><th>Adım</th><th>İlk dokunuş (sn)</th><th>Hedef (sn)</th><th>En uzun boş süre (sn)</th><th>Bıraktı mı</th></tr>${tarzSatirlari}</table>
 ${bulgular.length > 3 ? `<h2>Diğer bulgular</h2>${bulgular.slice(3).map(kart).join("")}` : ""}
 <h2>Kodlama aracına yapıştır</h2><pre>${kacis(istek)}</pre>
+${sonuc.tarzlar.some((t) => t.cerez) ? `<p class="not">Botlar önce çerez bandını kapattı (“${kacis(sonuc.tarzlar.find((t) => t.cerez).cerez)}”).</p>` : ""}
 <p class="not">Bu raporu kurallı test botları üretti; botlar yazıyı anlamaz, sıkılmayı ya da eğlenceyi ölçemez. ${ai ? `Özeti ${kacis(ai.model)} yazdı.` : "Özet şablonla yazıldı, AI kullanılmadı."}</p>
 </body></html>`;
   await writeFile(join(klasor, "rapor.html"), html);

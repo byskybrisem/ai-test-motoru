@@ -1,0 +1,21 @@
+name: Linki test et
+description: Adresi yapıştır, 5 test botu oynasın, rapor bu sayfaya gelsin.
+title: "Test: "
+labels: ["test"]
+body:
+  - type: input
+    id: adres
+    attributes:
+      label: Adres
+      description: Herkese açık web adresi (https://...)
+      placeholder: https://ornek.com
+    validations:
+      required: true
+  - type: input
+    id: hedef
+    attributes:
+      label: Hedef düğme (isteğe bağlı)
+      description: Oyuncunun ulaşması gereken düğmenin yazısı
+      placeholder: İLK ÜRETİMİ BAŞLAT
+    validations:
+      required: false

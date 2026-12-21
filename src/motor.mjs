@@ -107,6 +107,26 @@ async function kareAl(page, klasor, ad, kutu) {
   }
 }
 
+// Çerez bandı: gerçek oyuncu önce bandı kapatır. En gizli seçeneği seçer (reddet), yoksa kabul eder.
+async function cerezKapat(page) {
+  const etiket = await page.evaluate(() => {
+    const bandMi = (el) => { for (let e = el; e && e !== document.body; e = e.parentElement) { const t = ((e.id || "") + " " + (typeof e.className === "string" ? e.className : "") + " " + (e.getAttribute("aria-label") || "")).toLowerCase(); if (/cookie|consent|[çc]erez|gdpr|kvkk|cmp/.test(t)) return true; } return false; };
+    const adaylar = [...document.querySelectorAll('button,a,[role=button],input[type=button]')].filter((el) => { const r = el.getBoundingClientRect(); return r.width > 2 && r.height > 2 && getComputedStyle(el).visibility !== "hidden"; });
+    const yazi = (el) => (el.innerText || el.value || el.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ");
+    const red = /t[üu]m[üu]n[üu] reddet|reddet|reject( all)?|decline|sadece gerekli|only necessary|necessary only/i;
+    const kabul = /t[üu]m[üu]n[üu] kabul|kabul et|accept( all)?|i agree|allow all|izin ver|anlad[ıi]m|got it|tamam/i;
+    for (const kalip of [red, kabul]) {
+      const el = adaylar.find((e) => kalip.test(yazi(e)) && yazi(e).length < 40 && (bandMi(e) || /t[üu]m[üu]n[üu]|all|[çc]erez|cookie/i.test(yazi(e))));
+      if (el) { el.setAttribute("data-atm-cerez", "1"); return yazi(el); }
+    }
+    return null;
+  }).catch(() => null);
+  if (!etiket) return null;
+  await page.locator('[data-atm-cerez="1"]').first().click({ timeout: 3000 }).catch(() => {});
+  await page.waitForTimeout(500);
+  return etiket;
+}
+
 /** Bir tarzla tek oyun. */
 async function oyna(browser, url, tarz, ayar, klasor) {
   const context = await browser.newContext({ viewport: { width: ayar.genislik, height: ayar.yukseklik }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, locale: "tr-TR" });
@@ -141,7 +161,7 @@ async function oyna(browser, url, tarz, ayar, klasor) {
   page.on("dialog", (d) => d.dismiss().catch(() => {}));
   context.on("page", (p) => { if (p !== page) p.close().catch(() => {}); });
 
-  const sonuc = { tarz, adim: 0, hedefSaniye: null, ilkDokunusSaniye: null, cikti: null, gecis: 0, enUzunBosSaniye: 0, kareler: [] };
+  const sonuc = { tarz, cerez: null, adim: 0, hedefSaniye: null, ilkDokunusSaniye: null, cikti: null, gecis: 0, enUzunBosSaniye: 0, kareler: [] };
   try {
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
   } catch (e) {
@@ -149,6 +169,8 @@ async function oyna(browser, url, tarz, ayar, klasor) {
     await context.close();
     return { sonuc, olaylar };
   }
+  await page.waitForTimeout(400);
+  sonuc.cerez = await cerezKapat(page);
   // İlk basılabilir öğe ne zaman çıktı?
   let durum;
   for (;;) {
@@ -209,6 +231,7 @@ async function oyna(browser, url, tarz, ayar, klasor) {
         tehlikeli.add(sonTiklanan);
         await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }).catch(() => {});
         await page.waitForTimeout(ayar.bekleme);
+        await cerezKapat(page);
       }
     } else {
       const o = karar.item;
