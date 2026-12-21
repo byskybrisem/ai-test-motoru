@@ -1,0 +1,25 @@
+# AI test kullanıcıları: test motoru (ilk sürüm)
+
+Verilen web adresini gerçek bir tarayıcıda 5 kurallı test botuyla oynar, sorunları bulur, ekran görüntülü bir rapor yazar. Oynama kısmında AI yok.
+
+**Botlar:** aceleci (ilk gördüğüne basar), okumayan (en büyük düğmeye basar), meraklı (her şeyi sırayla dener), sabırsız (20 saniye ilerleme yoksa bırakır), rastgele.
+
+**Bulduğu sorunlar:** başka şeyin altında kalan düğme, basınca hiçbir şey olmayan düğme, çıkışı olmayan ekran, JavaScript hatası, yüklenemeyen dosya, taşan yazı, yana kayan sayfa, yavaş açılış, geç tepki, sabırsız oyuncunun bırakması, hedefe ulaşamama.
+
+**Bulamadıkları:** yazının anlaşılmaması, sıkılma, eğlence. Tek bir tuvale (canvas) çizilen oyunların (Unity, Phaser) içini göremez.
+
+## Çalıştırma
+
+```
+npm ci
+npx playwright install chromium
+node cli.mjs https://adres --hedef-tikla "İLK ÜRETİMİ BAŞLAT" --cikti rapor
+```
+
+Rapor `rapor/rapor.html`. AI özeti isteğe bağlı: `ATM_AI=1` ve bir Anthropic anahtarı ile tek çağrı yapılır (varsayılan model `claude-haiku-5-5`, `ATM_MODEL` ile değişir). Anahtar yoksa özet şablonla yazılır, maliyet sıfır.
+
+GitHub'da her push'ta `.github/workflows/motor.yml` önce bilerek hatalı demo uygulamayı (`demo/index.html`, 8 hata) test eder, sonra `hedefler.json`'daki adresleri. Raporlar "test-raporlari" adlı dosya olarak indirilir.
+
+## Testler
+
+`npm test` tarayıcı olmadan çalışan mantık testleri. `node test/demo-dogrula.mjs` demo raporunda 8 hatadan kaçının bulunduğunu sayar.

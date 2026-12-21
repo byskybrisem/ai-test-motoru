@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mini Fabrika (bilerek hatalı demo)</title>
+<style>
+  body{margin:0;font:16px system-ui,sans-serif;background:#14161c;color:#eee}
+  header{padding:16px;font-weight:700;font-size:20px}
+  .banner{width:440px;background:#2b3245;padding:10px}            /* HATA 7: ekrandan geniş */
+  .sekmeler{display:flex;gap:8px;padding:8px 16px}
+  .sekme{background:#2a2f3a;padding:10px 12px;border-radius:8px;cursor:pointer}
+  .urun{margin:16px;padding:12px;background:#1f232c;border-radius:10px}
+  .ad{width:150px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} /* HATA 3: kesilen yazı */
+  .bosluk{height:430px}
+  button{font:inherit;padding:14px 18px;border-radius:10px;border:0;background:#ff8a00;color:#111;font-weight:700}
+  #baslat{display:block;margin:0 16px 280px}
+  .rehber{position:fixed;left:12px;right:12px;bottom:12px;height:250px;background:#30364a;border-radius:14px;padding:16px;box-shadow:0 8px 30px #000a} /* HATA 1: düğmenin üstünü kapatıyor */
+  #gorevler-ekran{display:none;padding:16px}
+</style>
+</head>
+<body>
+<div id="ana">
+  <header>Mini Fabrika</header>
+  <div class="banner">Hoş geldin patron! Bugün kampanya var.</div>
+  <img src="eksik-gorsel.png" alt="" width="1" height="1">      <!-- HATA 8: 404 -->
+  <div class="sekmeler">
+    <div class="sekme" id="magaza">MAĞAZA</div>                <!-- HATA 2: basınca hiçbir şey olmuyor -->
+    <div class="sekme" id="gorevler">GÖREVLER</div>            <!-- HATA 4: çıkışı olmayan ekran -->
+    <div class="sekme" id="ayarlar">AYARLAR</div>              <!-- HATA 5: JS hatası -->
+  </div>
+  <div class="urun"><div class="ad">Ultra Lüks Ergonomik Ofis Sandalyesi Pro Max</div>
+    <button id="sat">SAT</button> <span id="kasa">Kasa: 0 ₺</span></div>  <!-- HATA 6: geç tepki -->
+  <div class="bosluk"></div>
+  <button id="baslat">İLK ÜRETİMİ BAŞLAT</button>
+  <div class="rehber" id="rehber"><b>Rehber</b> <span id="adim">1/12</span>
+    <p>Fabrikanı kurmak için aşağıdaki düğmeye bas.</p><button id="ileri">İLERİ</button></div>
+</div>
+<div id="gorevler-ekran"><h2>Görevler</h2><p>İlk partini sat.</p></div>
+<script>
+  let adim = 1;
+  document.getElementById("ileri").onclick = () => { adim = Math.min(12, adim + 1); document.getElementById("adim").textContent = adim + "/12"; };
+  document.getElementById("gorevler").onclick = () => { document.getElementById("ana").style.display = "none"; document.getElementById("gorevler-ekran").style.display = "block"; };
+  document.getElementById("ayarlar").onclick = () => { ayarlariAc(); };
+  let kasa = 0;
+  document.getElementById("sat").onclick = () => setTimeout(() => { kasa += 120; document.getElementById("kasa").textContent = "Kasa: " + kasa + " ₺"; }, 1800);
+  document.getElementById("baslat").onclick = () => { document.getElementById("rehber").remove(); document.body.insertAdjacentHTML("beforeend", "<h2 style='padding:16px'>Üretim başladı!</h2>"); };
+</script>
+</body>
+</html>

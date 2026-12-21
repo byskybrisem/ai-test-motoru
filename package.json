@@ -1,0 +1,17 @@
+{
+  "name": "ai-test-motoru",
+  "version": "1.0.0",
+  "description": "AI test kullanıcıları: kurallı test motoru + rapor (ilk sürüm)",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "demo": "node cli.mjs http://localhost:8080/ --hedef-tikla \"İLK ÜRETİMİ BAŞLAT\" --cikti rapor-demo"
+  },
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "playwright": "^1.66.1"
+  },
+  "type": "module",
+  "private": true
+}

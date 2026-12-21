@@ -1,0 +1,38 @@
+name: AI test motoru
+on:
+  push:
+permissions:
+  contents: read
+jobs:
+  calistir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - name: Bilerek hatalı demo uygulamayı test et
+        run: |
+          npx --yes http-server@14 demo -p 8080 -s &
+          sleep 3
+          node cli.mjs http://localhost:8080/ --hedef-tikla "İLK ÜRETİMİ BAŞLAT" --cikti rapor-demo
+          node test/demo-dogrula.mjs rapor-demo/bulgular.json
+      - name: hedefler.json'daki adresleri test et
+        run: |
+          i=0
+          node -e 'for (const h of require("./hedefler.json")) console.log(JSON.stringify(h))' | while read -r satir; do
+            i=$((i+1))
+            URL=$(node -e 'console.log(JSON.parse(process.argv[1]).url)' "$satir")
+            HEDEF=$(node -e 'console.log(JSON.parse(process.argv[1]).hedef || "")' "$satir")
+            node cli.mjs "$URL" ${HEDEF:+--hedef-tikla "$HEDEF"} --cikti "rapor-adres-$i" || echo "Bu adres test edilemedi: $URL"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-raporlari
+          path: rapor-*/
+          retention-days: 14

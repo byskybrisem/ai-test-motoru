@@ -1,0 +1,273 @@
+// Test motoru: verilen adresi gerçek bir tarayıcıda 5 tarzla oynar. AI kullanmaz.
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { TARZLAR, sec, rng, etiketEslesir } from "./tarzlar.mjs";
+
+const VARSAYILAN = {
+  tarzlar: Object.keys(TARZLAR),
+  adimSiniri: 40,
+  sureSiniri: 180_000,
+  sabirSiniri: 20_000,
+  bekleme: 700,
+  genislik: 390,
+  yukseklik: 844,
+  tohum: 7,
+};
+
+// Sayfanın içinde çalışır: basılabilir öğeleri, örtülme ve taşmayı ölçer.
+function sayfayiOku() {
+  const vw = innerWidth, vh = innerHeight;
+  const tanimla = (el) => {
+    if (!el) return "";
+    const metin = (el.getAttribute("aria-label") || el.innerText || "").trim().replace(/\s+/g, " ").slice(0, 40);
+    return el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (metin ? ` "${metin}"` : "");
+  };
+  const sec = 'a[href],button,input,select,textarea,[role=button],[role=link],[role=tab],[role=menuitem],[role=checkbox],[onclick],[tabindex]:not([tabindex="-1"])';
+  const kume = new Set(document.querySelectorAll(sec));
+  let bakilan = 0;
+  for (const el of document.querySelectorAll("body *")) {
+    if (++bakilan > 3000) break;
+    if (getComputedStyle(el).cursor === "pointer" && !(el.parentElement && getComputedStyle(el.parentElement).cursor === "pointer" && kume.has(el.parentElement))) kume.add(el);
+  }
+  const ogeler = [];
+  for (const el of kume) {
+    if (el.closest("[data-atm-katman]")) continue;
+    // İç içe basılabilir öğelerde dıştakini tut.
+    let ata = el.parentElement, icte = false;
+    while (ata) { if (kume.has(ata)) { icte = true; break; } ata = ata.parentElement; }
+    if (icte) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) continue;
+    const cs = getComputedStyle(el);
+    if (cs.visibility === "hidden" || cs.display === "none" || Number(cs.opacity) === 0) continue;
+    if (el.disabled || el.getAttribute("aria-disabled") === "true") continue;
+    if (r.right < 0 || r.left > vw) continue;
+    let id = el.getAttribute("data-atm-id");
+    if (!id) { window.__atmSira = (window.__atmSira || 0) + 1; id = "a" + window.__atmSira; el.setAttribute("data-atm-id", id); }
+    const etiket = (el.getAttribute("aria-label") || el.innerText || el.value || el.getAttribute("placeholder") || el.getAttribute("title") || el.tagName).trim().replace(/\s+/g, " ").slice(0, 60);
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const inView = cy >= 0 && cy <= vh;
+    let ortulu = false, ortuluBy = "";
+    if (inView) {
+      const ust = document.elementFromPoint(cx, cy);
+      if (ust && ust !== el && !el.contains(ust) && !ust.contains(el)) { ortulu = true; ortuluBy = tanimla(ust); }
+    }
+    const tag = el.tagName.toLowerCase();
+    const yazilir = (tag === "textarea" || (tag === "input" && !["button", "submit", "checkbox", "radio", "range", "file", "reset", "image"].includes(el.type))) || el.isContentEditable;
+    ogeler.push({ id, etiket, tag, yazilir, x: r.left, y: r.top + scrollY, w: r.width, h: r.height, inView, ortulu, ortuluBy });
+  }
+  const tasanlar = [];
+  for (const el of document.querySelectorAll("body *")) {
+    if (tasanlar.length >= 10) break;
+    if (!el.childNodes.length || el.children.length) continue;
+    const metin = (el.innerText || "").trim();
+    if (!metin) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 2) continue;
+    const cs = getComputedStyle(el);
+    const kesik = el.scrollWidth > el.clientWidth + 1 && (cs.overflow === "hidden" || cs.overflowX === "hidden" || cs.textOverflow === "ellipsis");
+    const disari = r.right > vw + 1 && r.left < vw;
+    if (kesik || disari) tasanlar.push({ etiket: metin.replace(/\s+/g, " ").slice(0, 50), x: r.left, y: r.top + scrollY, w: r.width, h: r.height });
+  }
+  const metin = (document.body ? document.body.innerText : "").replace(/\s+/g, " ").slice(0, 4000);
+  return {
+    ogeler,
+    tasanlar,
+    yatayKayma: document.documentElement.scrollWidth > vw + 1,
+    metin,
+    kaydirilabilir: scrollY + vh < document.documentElement.scrollHeight - 4,
+  };
+}
+
+function ozet(s) {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return h.toString(36);
+}
+
+async function kareAl(page, klasor, ad, kutu) {
+  const dosya = join(klasor, ad + ".png");
+  try {
+    if (kutu) {
+      await page.evaluate((k) => {
+        const d = document.createElement("div");
+        d.setAttribute("data-atm-katman", "1");
+        Object.assign(d.style, { position: "absolute", left: k.x - 4 + "px", top: k.y - 4 + "px", width: k.w + 8 + "px", height: k.h + 8 + "px", border: "3px solid #ff2d55", borderRadius: "8px", zIndex: 2147483647, pointerEvents: "none" });
+        document.body.appendChild(d);
+      }, kutu);
+    }
+    await page.screenshot({ path: dosya });
+    if (kutu) await page.evaluate(() => document.querySelectorAll("[data-atm-katman]").forEach((d) => d.remove()));
+    return ad + ".png";
+  } catch {
+    return null;
+  }
+}
+
+/** Bir tarzla tek oyun. */
+async function oyna(browser, url, tarz, ayar, klasor) {
+  const context = await browser.newContext({ viewport: { width: ayar.genislik, height: ayar.yukseklik }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, locale: "tr-TR" });
+  await context.addInitScript(() => {
+    window.__atmDegisim = 0;
+    const baslat = () => new MutationObserver((l) => {
+      for (const m of l) if (!(m.target instanceof Element && m.target.closest && m.target.closest("[data-atm-katman]")) && !(m.type === "attributes" && m.attributeName === "data-atm-id")) { window.__atmDegisim++; break; }
+    }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", baslat); else baslat();
+  });
+  const page = await context.newPage();
+  const olaylar = [];
+  const basla = Date.now();
+  const sn = () => Math.round((Date.now() - basla) / 100) / 10;
+  const goruldu = new Set();
+  let kareNo = 0;
+  const olay = async (tur, etiket, ayrinti, kutu) => {
+    const anahtar = tur + "|" + etiket;
+    if (goruldu.has(anahtar)) {
+      if (!["ortulu-dugme", "tasan-yazi", "yatay-kayma"].includes(tur)) olaylar.push({ tur, etiket, ayrinti, tarz, saniye: sn() });
+      return;
+    }
+    goruldu.add(anahtar);
+    const kare = await kareAl(page, klasor, `${tarz}-${++kareNo}-${tur}`, kutu);
+    olaylar.push({ tur, etiket, ayrinti, tarz, saniye: sn(), kare });
+  };
+  const hatalar = [];
+  page.on("pageerror", (e) => hatalar.push(String(e.message || e).slice(0, 160)));
+  page.on("console", (m) => { if (m.type() === "error") hatalar.push(m.text().slice(0, 160)); });
+  const agHatalari = [];
+  page.on("response", (r) => { if (r.status() >= 400) agHatalari.push(`${r.status()} ${r.url().slice(0, 120)}`); });
+  page.on("dialog", (d) => d.dismiss().catch(() => {}));
+  context.on("page", (p) => { if (p !== page) p.close().catch(() => {}); });
+
+  const sonuc = { tarz, adim: 0, hedefSaniye: null, ilkDokunusSaniye: null, cikti: null, gecis: 0, enUzunBosSaniye: 0, kareler: [] };
+  try {
+    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 });
+  } catch (e) {
+    await olay("yavas-acilis", "", "Sayfa 30 saniyede açılmadı: " + String(e.message).slice(0, 80));
+    await context.close();
+    return { sonuc, olaylar };
+  }
+  // İlk basılabilir öğe ne zaman çıktı?
+  let durum;
+  for (;;) {
+    durum = await page.evaluate(sayfayiOku).catch(() => ({ ogeler: [], tasanlar: [], metin: "" }));
+    if (durum.ogeler.some((o) => o.inView) || Date.now() - basla > 15_000) break;
+    await page.waitForTimeout(250);
+  }
+  const acilis = Date.now() - basla;
+  if (acilis > 3000) await olay("yavas-acilis", "", `İlk basılabilir öğe ${Math.round(acilis / 100) / 10} saniyede göründü`);
+  sonuc.kareler.push(await kareAl(page, klasor, `${tarz}-0-acilis`));
+
+  const bellek = { denenen: new Set(), sayac: new Map(), rastgele: rng(ayar.tohum + tarz.length) };
+  let durumImza = page.url() + "|" + ozet(durum.metin) + "|" + durum.ogeler.length;
+  let sonIlerleme = Date.now();
+  let artArdaOlu = 0;
+  let sonEtiket = "", ayniEtiketSayi = 0;
+  const hedefMetni = ayar.hedefMetin, hedefTik = ayar.hedefTikla;
+
+  while (sonuc.adim < ayar.adimSiniri && Date.now() - basla < ayar.sureSiniri) {
+    for (const o of durum.ogeler) if (o.ortulu) await olay("ortulu-dugme", o.etiket, `Üstünde: ${o.ortuluBy}`, o);
+    for (const t of durum.tasanlar) await olay("tasan-yazi", t.etiket, "", t);
+    if (durum.yatayKayma) await olay("yatay-kayma", "", "Sayfa ekrandan geniş");
+    for (const h of hatalar.splice(0)) await olay("js-hatasi", h.slice(0, 60), h);
+    for (const a of agHatalari.splice(0)) await olay("ag-hatasi", a.slice(0, 60), a);
+    if (hedefMetni && sonuc.hedefSaniye == null && durum.metin.toLocaleLowerCase("tr").includes(hedefMetni.toLocaleLowerCase("tr"))) sonuc.hedefSaniye = sn();
+    if (sonuc.hedefSaniye != null && ayar.hedefteDur) break;
+
+    if (tarz === "sabirsiz" && (Date.now() - sonIlerleme > ayar.sabirSiniri || artArdaOlu >= 3)) {
+      sonuc.cikti = sn();
+      await olay("sabirsiz-cikti", "", `${Math.round((Date.now() - sonIlerleme) / 1000)} saniye ilerleme olmadı, ${artArdaOlu} boş dokunuş`);
+      break;
+    }
+
+    const karar = sec(tarz, { items: durum.ogeler }, bellek);
+    sonuc.adim++;
+    const onceDegisim = await page.evaluate(() => window.__atmDegisim).catch(() => 0);
+    const onceUrl = page.url();
+    const t0 = Date.now();
+    if (karar.tur === "kaydir") {
+      await page.mouse.wheel(0, ayar.yukseklik * 0.7);
+      await page.waitForTimeout(300);
+    } else if (karar.tur === "geri") {
+      const onceImza = durumImza;
+      await page.goBack({ timeout: 3000 }).catch(() => {});
+      await page.waitForTimeout(ayar.bekleme);
+      const yeni = await page.evaluate(sayfayiOku).catch(() => durum);
+      if (page.url() + "|" + ozet(yeni.metin) + "|" + yeni.ogeler.length === onceImza) {
+        await olay("cikmaz-ekran", "", durum.ogeler.length ? "Bütün düğmeler denendi, geri dönülemedi" : "Ekranda basılacak hiçbir şey yok");
+        break;
+      }
+    } else {
+      const o = karar.item;
+      bellek.denenen.add(o.id);
+      bellek.sayac.set(o.id, (bellek.sayac.get(o.id) || 0) + 1);
+      await page.evaluate((id) => { const el = document.querySelector(`[data-atm-id="${id}"]`); el && el.scrollIntoView({ block: "center" }); }, o.id).catch(() => {});
+      const kutu = await page.evaluate((id) => { const el = document.querySelector(`[data-atm-id="${id}"]`); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, o.id).catch(() => null);
+      if (!kutu) continue;
+      if (o.yazilir) {
+        await page.mouse.click(kutu.x, kutu.y);
+        await page.keyboard.type(/mail/i.test(o.etiket) ? "test@ornek.com" : "Deneme 12", { delay: 20 });
+      } else {
+        await page.mouse.click(kutu.x, kutu.y);
+      }
+      if (sonuc.ilkDokunusSaniye == null) sonuc.ilkDokunusSaniye = sn();
+      // Tepkiyi bekle: değişim olursa erken çık.
+      let tepki = null;
+      while (Date.now() - t0 < 2500) {
+        await page.waitForTimeout(100);
+        const d = await page.evaluate(() => window.__atmDegisim).catch(() => null);
+        if (d == null || d !== onceDegisim || page.url() !== onceUrl) { tepki = Date.now() - t0; break; }
+      }
+      await page.waitForTimeout(ayar.bekleme);
+      const degisti = tepki != null || (await page.evaluate(() => window.__atmDegisim).catch(() => null)) !== onceDegisim || page.url() !== onceUrl;
+      if (!degisti) {
+        artArdaOlu++;
+        await olay("olu-dugme", o.etiket, o.ortulu ? `Dokunuş üstteki öğeye gitti (${o.ortuluBy})` : "Dokununca ekranda hiçbir şey değişmedi", { x: o.x, y: o.y, w: o.w, h: o.h });
+      } else {
+        artArdaOlu = 0;
+        sonIlerleme = Date.now();
+        if (tepki > 1500) await olay("yavas-tepki", o.etiket, `${Math.round(tepki / 100) / 10} saniye sonra tepki verdi`);
+        if (hedefTik && sonuc.hedefSaniye == null && etiketEslesir(o.etiket, hedefTik)) sonuc.hedefSaniye = sn();
+      }
+      if (o.etiket === sonEtiket && !degisti) {
+        if (++ayniEtiketSayi === 2) await olay("tekrar-basma", o.etiket, "Aynı yere 3 kez basıldı, sonuç çıkmadı");
+      } else { sonEtiket = o.etiket; ayniEtiketSayi = 0; }
+    }
+    const bosSure = (Date.now() - sonIlerleme) / 1000;
+    if (bosSure > sonuc.enUzunBosSaniye) sonuc.enUzunBosSaniye = Math.round(bosSure * 10) / 10;
+    durum = await page.evaluate(sayfayiOku).catch(() => ({ ogeler: [], tasanlar: [], metin: "" }));
+    const yeniImza = page.url() + "|" + ozet(durum.metin) + "|" + durum.ogeler.length;
+    if (yeniImza !== durumImza) { sonuc.gecis++; durumImza = yeniImza; bellek.denenen.clear(); }
+  }
+  if ((hedefMetni || hedefTik) && sonuc.hedefSaniye == null) await olay("hedefe-ulasilamadi", hedefTik || hedefMetni, `${sonuc.adim} adımda hedefe varılamadı`);
+  sonuc.kareler.push(await kareAl(page, klasor, `${tarz}-son`));
+  sonuc.sure = sn();
+  await context.close();
+  return { sonuc, olaylar };
+}
+
+/**
+ * @param {string} url
+ * @param {{hedefTikla?: string, hedefMetin?: string, cikti: string, tarzlar?: string[]}} secenekler
+ */
+export async function calistir(url, secenekler) {
+  const { chromium } = await import("playwright");
+  const ayar = { ...VARSAYILAN, ...secenekler };
+  const klasor = join(ayar.cikti, "kareler");
+  await mkdir(klasor, { recursive: true });
+  const browser = await chromium.launch();
+  const basla = Date.now();
+  try {
+    const sonuclar = await Promise.all(ayar.tarzlar.map((t) => oyna(browser, url, t, ayar, klasor)));
+    return {
+      url,
+      hedef: ayar.hedefTikla || ayar.hedefMetin || null,
+      tarih: new Date().toISOString(),
+      toplamSaniye: Math.round((Date.now() - basla) / 1000),
+      tarayiciSaniye: Math.round(sonuclar.reduce((s, r) => s + (r.sonuc.sure || 0), 0)),
+      tarzlar: sonuclar.map((r) => r.sonuc),
+      olaylar: sonuclar.flatMap((r) => r.olaylar),
+    };
+  } finally {
+    await browser.close();
+  }
+}
