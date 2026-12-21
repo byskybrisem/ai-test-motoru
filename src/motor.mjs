@@ -50,7 +50,9 @@ function sayfayiOku(genislik) {
     let ortulu = false, ortuluBy = "";
     if (inView) {
       const ust = document.elementFromPoint(cx, cy);
-      if (ust && ust !== el && !el.contains(ust) && !ust.contains(el)) { ortulu = true; ortuluBy = tanimla(ust); }
+      const pencere = ust && ust.closest && ust.closest("dialog[open],[role=dialog],[aria-modal=true]");
+      // Açık bir pencerenin arkasında kalmak normaldir; sadece pencere dışından örtülme hata sayılır.
+      if (ust && ust !== el && !el.contains(ust) && !ust.contains(el) && !(pencere && !pencere.contains(el))) { ortulu = true; ortuluBy = tanimla(ust); }
     }
     const tag = el.tagName.toLowerCase();
     const yazilir = (tag === "textarea" || (tag === "input" && !["button", "submit", "checkbox", "radio", "range", "file", "reset", "image"].includes(el.type))) || el.isContentEditable;

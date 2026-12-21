@@ -16,7 +16,7 @@ satirlar.push("");
 if (v.bulgular.length) {
   satirlar.push("### En önemli sorunlar");
   v.bulgular.slice(0, 5).forEach((b, i) => {
-    satirlar.push(`${i + 1}. **${b.baslik}**${b.etiket ? ` (“${b.etiket.replace(/[<>]/g, "")}”)` : ""}: ${b.tarzlar.length}/5 botta. ${b.ayrinti ? b.ayrinti.replace(/[<>]/g, "").slice(0, 160) + ". " : ""}Öneri: ${b.oneri}`);
+    satirlar.push(`${i + 1}. **${b.baslik}**${b.etiket ? ` (“${b.etiket.replace(/[<>]/g, "")}”)` : ""}: ${b.tarzlar.length}/${v.tarzlar.length} botta. ${b.ayrinti ? b.ayrinti.replace(/[<>]/g, "").slice(0, 160) + ". " : ""}Öneri: ${b.oneri}`);
   });
   satirlar.push("");
 }
