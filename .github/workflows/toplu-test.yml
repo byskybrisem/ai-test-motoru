@@ -2,7 +2,7 @@ name: Toplu test (herkese açık vibe coding uygulamaları)
 on:
   workflow_dispatch:
   push:
-    paths: ['toplu-hedefler.json', '.github/workflows/toplu-test.yml']
+    paths: ['toplu-hedefler.json', '.github/workflows/toplu-test.yml', 'src/**']
 permissions:
   contents: read
 jobs:

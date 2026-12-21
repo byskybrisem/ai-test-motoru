@@ -50,7 +50,10 @@ function sayfayiOku(genislik) {
     let ortulu = false, ortuluBy = "", baslikAlti = false;
     if (inView) {
       const ust = document.elementFromPoint(cx, cy);
-      const ur = ust && ust.getBoundingClientRect ? ust.getBoundingClientRect() : null;
+      // Örten öğenin en dıştaki sabit (fixed/sticky) atası varsa kararı onun kutusuyla ver.
+      let sabitAta = null;
+      for (let e = ust; e && e !== document.body; e = e.parentElement) { const p = getComputedStyle(e).position; if (p === "fixed" || p === "sticky") sabitAta = e; }
+      const ur = sabitAta ? sabitAta.getBoundingClientRect() : (ust && ust.getBoundingClientRect ? ust.getBoundingClientRect() : null);
       const tamEkran = ur && ur.width * ur.height > 0.6 * vw * vh; // açık menü arka planı gibi
       const pencere = (ust && ust.closest && ust.closest("dialog[open],[role=dialog],[aria-modal=true]")) || (tamEkran ? ust : null);
       // Açık bir pencerenin arkasında kalmak normaldir; sadece pencere dışından örtülme hata sayılır.
@@ -59,7 +62,8 @@ function sayfayiOku(genislik) {
         // Altta ince sekme çubuğu altına kaymış öğe de öyle.
         || (ur && ur.bottom > vh * 0.85 && ur.height < vh * 0.15 && ur.top + ur.height / 2 > cy);
       if (ust && ust !== el && !el.contains(ust) && !ust.contains(el) && ustteSabit) baslikAlti = true;
-      else if (ust && ust !== el && !el.contains(ust) && !ust.contains(el) && !(pencere && !pencere.contains(el))) {
+      else if (ust && ust !== el && !el.contains(ust) && !ust.contains(el) && !(pencere && !pencere.contains(el))
+        && [[r.left + r.width * 0.25, cy], [r.right - r.width * 0.25, cy]].every(([px, py]) => { const u = document.elementFromPoint(px, py); return u && u !== el && !el.contains(u) && !u.contains(el); })) {
         ortulu = true; ortuluBy = tanimla(ust);
         // Örten katman: üstteki öğenin en dıştaki sabit/mutlak konumlu atası (açılış penceresi, rehber kartı).
         let k = ust;
@@ -74,7 +78,11 @@ function sayfayiOku(genislik) {
     // Güvenlik: gerçek sitelerde form göndermez, satın almaz, silmez, başka siteye gitmez.
     const riskli = ((el.type === "submit" || el.type === "image") && !!el.form) || el.type === "file" || /g[öo]nder|submit|sat[ıi]n al|[öo]deme|[öo]de\b|sepete|kay[ıi]t ol|[üu]ye ol|sign ?up|register|buy|pay\b|checkout|\bsil\b|delete|abone|subscribe|[çc][ıi]k[ıi][şs] yap|log ?out/i.test(etiket)
       || (tag === "a" && el.href && new URL(el.href, location.href).origin !== location.origin);
-    ogeler.push({ katman: ortulu ? katman : null, id, etiket, tag, yazilir, metinAlani: yazilir && !kontrol, riskli, x: r.left, y: r.top + scrollY, w: r.width, h: r.height, inView: inView && !baslikAlti, ortulu, ortuluBy });
+    let kendine = false;
+    if (tag === "a" && el.getAttribute("href") != null) {
+      try { const u = new URL(el.href, location.href); kendine = u.origin === location.origin && u.pathname === location.pathname && u.search === location.search; } catch (_) {}
+    }
+    ogeler.push({ kendine, katman: ortulu ? katman : null, id, etiket, tag, yazilir, metinAlani: yazilir && !kontrol, riskli, x: r.left, y: r.top + scrollY, w: r.width, h: r.height, inView: inView && !baslikAlti, ortulu, ortuluBy });
   }
   // Aynı katman 4 ya da daha fazla düğmeyi örtüyorsa bu bir açılış penceresidir: tek tek hata sayma.
   const katmanSay = {};
@@ -86,7 +94,15 @@ function sayfayiOku(genislik) {
     if (tasanlar.length >= 10) break;
     if (!el.childNodes.length || el.children.length) continue;
     const metin = (el.innerText || "").trim();
-    if (!metin) continue;
+    if (metin.length < 3) continue;
+    if (el.closest("[aria-hidden=true],marquee")) continue;
+    let bant = false;
+    for (let e = el.parentElement, i = 0; e && e !== document.body && i < 6; e = e.parentElement, i++) {
+      const ecs = getComputedStyle(e);
+      if (ecs.animationName && ecs.animationName !== "none") { bant = true; break; }
+      if (e.scrollWidth > 2 * vw && (ecs.overflow === "hidden" || ecs.overflowX === "hidden")) { bant = true; break; }
+    }
+    if (bant) continue;
     const r = el.getBoundingClientRect();
     if (r.width < 2) continue;
     const cs = getComputedStyle(el);
@@ -237,6 +253,7 @@ async function oyna(browser, url, tarz, ayar, klasor) {
     const karar = sec(tarz, { items: adaylar }, bellek);
     sonuc.adim++;
     const onceDegisim = await page.evaluate(() => window.__atmDegisim).catch(() => 0);
+    const onceY = await page.evaluate(() => scrollY).catch(() => null);
     const onceUrl = page.url();
     const t0 = Date.now();
     if (karar.tur === "kaydir") {
@@ -276,8 +293,10 @@ async function oyna(browser, url, tarz, ayar, klasor) {
         if (d == null || d !== onceDegisim || page.url() !== onceUrl) { tepki = Date.now() - t0; break; }
       }
       await page.waitForTimeout(ayar.bekleme);
-      const degisti = tepki != null || (await page.evaluate(() => window.__atmDegisim).catch(() => null)) !== onceDegisim || page.url() !== onceUrl;
-      if (!degisti && o.yazilir) {
+      const sonY = await page.evaluate(() => scrollY).catch(() => null);
+      const degisti = tepki != null || (await page.evaluate(() => window.__atmDegisim).catch(() => null)) !== onceDegisim || page.url() !== onceUrl
+        || (onceY != null && sonY != null && Math.abs(sonY - onceY) > 40);
+      if (!degisti && (o.yazilir || o.kendine)) {
         // Yazı alanı, onay kutusu: değer değişir ama sayfa yapısı değişmez; ölü düğme sayılmaz.
       } else if (!degisti) {
         artArdaOlu++;
