@@ -40,6 +40,9 @@ function sayfayiOku(genislik) {
     if (r.width < 4 || r.height < 4) continue;
     const cs = getComputedStyle(el);
     if (cs.visibility === "hidden" || cs.display === "none" || Number(cs.opacity) === 0) continue;
+    let saydam = 1;
+    for (let e = el; e && e !== document.body && saydam > 0.15; e = e.parentElement) saydam *= Number(getComputedStyle(e).opacity);
+    if (saydam <= 0.15) continue;
     if (el.disabled || el.getAttribute("aria-disabled") === "true") continue;
     if (r.right < 0 || r.left > vw) continue;
     let id = el.getAttribute("data-atm-id");
@@ -147,6 +150,14 @@ async function kareAl(page, klasor, ad, kutu) {
 }
 
 // Çerez bandı: gerçek oyuncu önce bandı kapatır. En gizli seçeneği seçer (reddet), yoksa kabul eder.
+// Giriş animasyonları bitmeden dokunmak gerçek oyuncu gibi değil: sonlu animasyonların bitmesini bekle (en çok sure ms).
+async function animasyonBekle(page, sure = 2500) {
+  await page.waitForFunction(() => document.getAnimations().every((a) => {
+    const t = a.effect && a.effect.getComputedTiming ? a.effect.getComputedTiming() : null;
+    return a.playState !== "running" || !t || t.iterations === Infinity || t.endTime === Infinity;
+  }), null, { timeout: sure, polling: 150 }).catch(() => {});
+}
+
 async function cerezKapat(page) {
   const etiket = await page.evaluate(() => {
     const bandMi = (el) => { for (let e = el; e && e !== document.body; e = e.parentElement) { const t = ((e.id || "") + " " + (typeof e.className === "string" ? e.className : "") + " " + (e.getAttribute("aria-label") || "")).toLowerCase(); if (/cookie|consent|[çc]erez|gdpr|kvkk|cmp/.test(t)) return true; } return false; };
@@ -210,6 +221,7 @@ async function oyna(browser, url, tarz, ayar, klasor) {
   }
   await page.waitForTimeout(400);
   sonuc.cerez = await cerezKapat(page);
+  await animasyonBekle(page, 4000);
   // İlk basılabilir öğe ne zaman çıktı?
   let durum;
   for (;;) {
@@ -272,6 +284,7 @@ async function oyna(browser, url, tarz, ayar, klasor) {
         await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }).catch(() => {});
         await page.waitForTimeout(ayar.bekleme);
         await cerezKapat(page);
+        await animasyonBekle(page, 4000);
       }
     } else {
       const o = karar.item;
@@ -293,6 +306,7 @@ async function oyna(browser, url, tarz, ayar, klasor) {
         if (d == null || d !== onceDegisim || page.url() !== onceUrl) { tepki = Date.now() - t0; break; }
       }
       await page.waitForTimeout(ayar.bekleme);
+      await animasyonBekle(page, 1500);
       const sonY = await page.evaluate(() => scrollY).catch(() => null);
       const degisti = tepki != null || (await page.evaluate(() => window.__atmDegisim).catch(() => null)) !== onceDegisim || page.url() !== onceUrl
         || (onceY != null && sonY != null && Math.abs(sonY - onceY) > 40);
