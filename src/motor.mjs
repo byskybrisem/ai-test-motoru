@@ -47,14 +47,17 @@ function sayfayiOku(genislik) {
     const etiket = (el.getAttribute("aria-label") || el.innerText || el.value || el.getAttribute("placeholder") || el.getAttribute("title") || el.tagName).trim().replace(/\s+/g, " ").slice(0, 60);
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     const inView = cy >= 0 && cy <= vh;
-    let ortulu = false, ortuluBy = "";
+    let ortulu = false, ortuluBy = "", baslikAlti = false;
     if (inView) {
       const ust = document.elementFromPoint(cx, cy);
       const ur = ust && ust.getBoundingClientRect ? ust.getBoundingClientRect() : null;
       const tamEkran = ur && ur.width * ur.height > 0.6 * vw * vh; // açık menü arka planı gibi
       const pencere = (ust && ust.closest && ust.closest("dialog[open],[role=dialog],[aria-modal=true]")) || (tamEkran ? ust : null);
       // Açık bir pencerenin arkasında kalmak normaldir; sadece pencere dışından örtülme hata sayılır.
-      if (ust && ust !== el && !el.contains(ust) && !ust.contains(el) && !(pencere && !pencere.contains(el))) {
+      // Üstte yapışık duran başlık/sahne altına kaymış öğe örtülü değildir, sadece kaydırılmıştır.
+      const ustteSabit = ur && ur.top < vh * 0.3 && ur.top + ur.height / 2 < cy;
+      if (ust && ust !== el && !el.contains(ust) && !ust.contains(el) && ustteSabit) baslikAlti = true;
+      else if (ust && ust !== el && !el.contains(ust) && !ust.contains(el) && !(pencere && !pencere.contains(el))) {
         ortulu = true; ortuluBy = tanimla(ust);
         // Örten katman: üstteki öğenin en dıştaki sabit/mutlak konumlu atası (açılış penceresi, rehber kartı).
         let k = ust;
@@ -69,7 +72,7 @@ function sayfayiOku(genislik) {
     // Güvenlik: gerçek sitelerde form göndermez, satın almaz, silmez, başka siteye gitmez.
     const riskli = ((el.type === "submit" || el.type === "image") && !!el.form) || el.type === "file" || /g[öo]nder|submit|sat[ıi]n al|[öo]deme|[öo]de\b|sepete|kay[ıi]t ol|[üu]ye ol|sign ?up|register|buy|pay\b|checkout|\bsil\b|delete|abone|subscribe|[çc][ıi]k[ıi][şs] yap|log ?out/i.test(etiket)
       || (tag === "a" && el.href && new URL(el.href, location.href).origin !== location.origin);
-    ogeler.push({ katman: ortulu ? katman : null, id, etiket, tag, yazilir, metinAlani: yazilir && !kontrol, riskli, x: r.left, y: r.top + scrollY, w: r.width, h: r.height, inView, ortulu, ortuluBy });
+    ogeler.push({ katman: ortulu ? katman : null, id, etiket, tag, yazilir, metinAlani: yazilir && !kontrol, riskli, x: r.left, y: r.top + scrollY, w: r.width, h: r.height, inView: inView && !baslikAlti, ortulu, ortuluBy });
   }
   // Aynı katman 4 ya da daha fazla düğmeyi örtüyorsa bu bir açılış penceresidir: tek tek hata sayma.
   const katmanSay = {};

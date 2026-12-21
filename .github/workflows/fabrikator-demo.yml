@@ -3,7 +3,7 @@ name: FABRİKATÖR web demosu
 on:
   workflow_dispatch:
   push:
-    paths: ['.github/workflows/fabrikator-demo.yml']
+    paths: [".github/workflows/fabrikator-demo.yml", "src/**"]
 permissions:
   contents: read
 jobs:
