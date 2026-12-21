@@ -15,8 +15,8 @@ const VARSAYILAN = {
 };
 
 // Sayfanın içinde çalışır: basılabilir öğeleri, örtülme ve taşmayı ölçer.
-function sayfayiOku() {
-  const vw = innerWidth, vh = innerHeight;
+function sayfayiOku(genislik) {
+  const vw = genislik || innerWidth, vh = innerHeight;
   const tanimla = (el) => {
     if (!el) return "";
     const metin = (el.getAttribute("aria-label") || el.innerText || "").trim().replace(/\s+/g, " ").slice(0, 40);
@@ -132,7 +132,7 @@ async function oyna(browser, url, tarz, ayar, klasor) {
   };
   const hatalar = [];
   page.on("pageerror", (e) => hatalar.push(String(e.message || e).slice(0, 160)));
-  page.on("console", (m) => { if (m.type() === "error") hatalar.push(m.text().slice(0, 160)); });
+  page.on("console", (m) => { if (m.type() === "error" && !m.text().startsWith("Failed to load resource")) hatalar.push(m.text().slice(0, 160)); });
   const agHatalari = [];
   page.on("response", (r) => { if (r.status() >= 400) agHatalari.push(`${r.status()} ${r.url().slice(0, 120)}`); });
   page.on("dialog", (d) => d.dismiss().catch(() => {}));
@@ -149,7 +149,7 @@ async function oyna(browser, url, tarz, ayar, klasor) {
   // İlk basılabilir öğe ne zaman çıktı?
   let durum;
   for (;;) {
-    durum = await page.evaluate(sayfayiOku).catch(() => ({ ogeler: [], tasanlar: [], metin: "" }));
+    durum = await page.evaluate(sayfayiOku, ayar.genislik).catch(() => ({ ogeler: [], tasanlar: [], metin: "" }));
     if (durum.ogeler.some((o) => o.inView) || Date.now() - basla > 15_000) break;
     await page.waitForTimeout(250);
   }
@@ -161,7 +161,8 @@ async function oyna(browser, url, tarz, ayar, klasor) {
   let durumImza = page.url() + "|" + ozet(durum.metin) + "|" + durum.ogeler.length;
   let sonIlerleme = Date.now();
   let artArdaOlu = 0;
-  let sonEtiket = "", ayniEtiketSayi = 0;
+  let sonEtiket = "", ayniEtiketSayi = 0, sonTiklanan = "", yenidenAcma = 0;
+  const tehlikeli = new Set();
   const hedefMetni = ayar.hedefMetin, hedefTik = ayar.hedefTikla;
 
   while (sonuc.adim < ayar.adimSiniri && Date.now() - basla < ayar.sureSiniri) {
@@ -179,7 +180,7 @@ async function oyna(browser, url, tarz, ayar, klasor) {
       break;
     }
 
-    const karar = sec(tarz, { items: durum.ogeler }, bellek);
+    const karar = sec(tarz, { items: durum.ogeler.filter((o) => !tehlikeli.has(o.etiket)) }, bellek);
     sonuc.adim++;
     const onceDegisim = await page.evaluate(() => window.__atmDegisim).catch(() => 0);
     const onceUrl = page.url();
@@ -191,14 +192,19 @@ async function oyna(browser, url, tarz, ayar, klasor) {
       const onceImza = durumImza;
       await page.goBack({ timeout: 3000 }).catch(() => {});
       await page.waitForTimeout(ayar.bekleme);
-      const yeni = await page.evaluate(sayfayiOku).catch(() => durum);
+      const yeni = await page.evaluate(sayfayiOku, ayar.genislik).catch(() => durum);
       if (page.url() + "|" + ozet(yeni.metin) + "|" + yeni.ogeler.length === onceImza) {
-        await olay("cikmaz-ekran", "", durum.ogeler.length ? "Bütün düğmeler denendi, geri dönülemedi" : "Ekranda basılacak hiçbir şey yok");
-        break;
+        await olay("cikmaz-ekran", sonTiklanan, durum.ogeler.length ? `“${sonTiklanan}” sonrası bütün düğmeler denendi, geri dönülemedi` : `“${sonTiklanan}” sonrası ekranda basılacak hiçbir şey yok`);
+        // Gerçek oyuncu gibi uygulamayı yeniden açar, bu düğmeye bir daha basmaz.
+        if (++yenidenAcma > 3 || !sonTiklanan) break;
+        tehlikeli.add(sonTiklanan);
+        await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30_000 }).catch(() => {});
+        await page.waitForTimeout(ayar.bekleme);
       }
     } else {
       const o = karar.item;
       bellek.denenen.add(o.id);
+      sonTiklanan = o.etiket;
       bellek.sayac.set(o.id, (bellek.sayac.get(o.id) || 0) + 1);
       await page.evaluate((id) => { const el = document.querySelector(`[data-atm-id="${id}"]`); el && el.scrollIntoView({ block: "center" }); }, o.id).catch(() => {});
       const kutu = await page.evaluate((id) => { const el = document.querySelector(`[data-atm-id="${id}"]`); if (!el) return null; const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, o.id).catch(() => null);
@@ -234,7 +240,7 @@ async function oyna(browser, url, tarz, ayar, klasor) {
     }
     const bosSure = (Date.now() - sonIlerleme) / 1000;
     if (bosSure > sonuc.enUzunBosSaniye) sonuc.enUzunBosSaniye = Math.round(bosSure * 10) / 10;
-    durum = await page.evaluate(sayfayiOku).catch(() => ({ ogeler: [], tasanlar: [], metin: "" }));
+    durum = await page.evaluate(sayfayiOku, ayar.genislik).catch(() => ({ ogeler: [], tasanlar: [], metin: "" }));
     const yeniImza = page.url() + "|" + ozet(durum.metin) + "|" + durum.ogeler.length;
     if (yeniImza !== durumImza) { sonuc.gecis++; durumImza = yeniImza; bellek.denenen.clear(); }
   }
