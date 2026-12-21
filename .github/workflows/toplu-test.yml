@@ -34,7 +34,8 @@ jobs:
         env:
           URL: ${{ matrix.hedef.url }}
           AD: ${{ matrix.hedef.ad }}
-        run: ATM_KARE_LOG=3 node cli.mjs "$URL" --cikti "rapor-$AD" || echo "Test tamamlanamadı: $URL"
+        run: |
+          ATM_KARE_LOG=3 node cli.mjs "$URL" --cikti "rapor-$AD" || echo "Test tamamlanamadi - $URL"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
