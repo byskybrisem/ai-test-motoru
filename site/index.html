@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test Botları: uygulamanı 5 bot oynasın</title>
+<meta name="description" content="Linkini yapıştır, 5 test botu uygulamanı oynasın, nerede takıldığını ekran görüntüleriyle raporlasın.">
+<style>
+  :root{--bg:#0e1015;--kart:#181b23;--cizgi:#2a2f3b;--yazi:#eceef2;--soluk:#9aa1ad;--vurgu:#ff8a00}
+  *{box-sizing:border-box}body{margin:0;font:16px/1.55 -apple-system,system-ui,"Segoe UI",sans-serif;background:var(--bg);color:var(--yazi)}
+  a{color:var(--vurgu)}.kap{max-width:980px;margin:0 auto;padding:0 20px}
+  header{display:flex;justify-content:space-between;align-items:center;padding:18px 0}.logo{font-weight:800;letter-spacing:.5px}
+  .dil button{background:none;border:1px solid var(--cizgi);color:var(--soluk);padding:6px 10px;border-radius:8px;cursor:pointer}.dil button.aktif{color:var(--yazi);border-color:var(--vurgu)}
+  .hero{padding:48px 0 32px}.hero h1{font-size:clamp(30px,5vw,48px);line-height:1.15;margin:0 0 14px}.hero p{color:var(--soluk);font-size:18px;max-width:640px}
+  .giris{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}.giris input{flex:1;min-width:240px;padding:14px;border-radius:12px;border:1px solid var(--cizgi);background:var(--kart);color:var(--yazi);font-size:16px}
+  .dugme{background:var(--vurgu);color:#111;border:0;border-radius:12px;padding:14px 20px;font-weight:700;font-size:16px;cursor:pointer;text-decoration:none;display:inline-block}
+  .not{color:var(--soluk);font-size:13px;margin-top:8px}
+  h2{font-size:24px;margin:48px 0 16px}.izgara{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+  .kart{background:var(--kart);border:1px solid var(--cizgi);border-radius:14px;padding:18px}.kart h3{margin:0 0 6px;font-size:17px}.kart p{margin:0;color:var(--soluk)}
+  .no{display:inline-block;width:28px;height:28px;border-radius:50%;background:var(--vurgu);color:#111;font-weight:800;text-align:center;line-height:28px;margin-bottom:10px}
+  .bulgu{display:flex;gap:10px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--cizgi)}.bulgu b{min-width:22px;color:var(--vurgu)}
+  .fiyat .tutar{font-size:30px;font-weight:800;margin:6px 0}.fiyat ul{padding-left:18px;color:var(--soluk);margin:10px 0 0}
+  .one{border-color:var(--vurgu)}footer{color:var(--soluk);font-size:13px;padding:40px 0}
+  [data-en]{display:none}html[lang=en] [data-tr]{display:none}html[lang=en] [data-en]{display:revert}
+</style>
+</head>
+<body>
+<div class="kap">
+<header>
+  <div class="logo">TEST BOTLARI</div>
+  <div class="dil"><button id="tr" class="aktif" onclick="dil('tr')">TR</button> <button id="en" onclick="dil('en')">EN</button></div>
+</header>
+
+<section class="hero">
+  <h1><span data-tr>Linkini yapıştır, 5 test botu uygulamanı oynasın.</span><span data-en>Paste your link. Five test bots play your app.</span></h1>
+  <p><span data-tr>Vibe coding ile yaptığın uygulama ya da oyunda kullanıcının nerede takıldığını, hangi düğmenin çalışmadığını ve neyin ekrandan taştığını birkaç dakikada, ekran görüntüleriyle gösteririz.</span><span data-en>For apps and games built with AI tools: see where players get stuck, which buttons do nothing and what breaks on a phone screen, with screenshots, in minutes.</span></p>
+  <form class="giris" onsubmit="event.preventDefault();document.getElementById('yakinda').hidden=false">
+    <input type="url" required placeholder="https://uygulaman.lovable.app" aria-label="Adres">
+    <button class="dugme" type="submit"><span data-tr>Test et</span><span data-en>Test it</span></button>
+  </form>
+  <p class="not" id="yakinda" hidden><span data-tr>Çok yakında. Şimdilik bekleme listesine katılabilirsin.</span><span data-en>Coming soon. Join the waitlist for now.</span></p>
+</section>
+
+<h2><span data-tr>Nasıl çalışır</span><span data-en>How it works</span></h2>
+<div class="izgara">
+  <div class="kart"><div class="no">1</div><h3><span data-tr>Linki ver</span><span data-en>Share a link</span></h3><p><span data-tr>Herkese açık bir web adresi yeter. Kod ya da kurulum yok.</span><span data-en>Any public web address. No code, no setup.</span></p></div>
+  <div class="kart"><div class="no">2</div><h3><span data-tr>5 bot oynar</span><span data-en>Five bots play</span></h3><p><span data-tr>Aceleci, okumayan, meraklı, sabırsız ve rastgele basan botlar telefondaki gibi dokunur.</span><span data-en>A rushed one, a non-reader, a curious one, an impatient one and a random tapper, all on a phone-sized screen.</span></p></div>
+  <div class="kart"><div class="no">3</div><h3><span data-tr>Raporu al</span><span data-en>Get the report</span></h3><p><span data-tr>En önemli 3 sorun, ekran görüntüleri ve AI aracına yapıştıracağın hazır düzeltme isteği.</span><span data-en>Top three issues, screenshots and a ready-made fix prompt for your AI coding tool.</span></p></div>
+</div>
+
+<h2><span data-tr>Örnek rapor</span><span data-en>Sample report</span></h2>
+<div class="kart">
+  <p><span data-tr>İçine bilerek 8 hata koyduğumuz demo uygulamada botlar 8 hatanın 8'ini buldu, üstüne bizim koymadığımız bir hatayı da yakaladı.</span><span data-en>On a demo app with 8 planted bugs, the bots found all 8 and caught one we hadn't planted.</span></p>
+  <div class="bulgu"><b>1</b><span><span data-tr>Rehber kartı "İLK ÜRETİMİ BAŞLAT" düğmesinin üstünü kapatıyor; dokunuş karta gidiyor.</span><span data-en>A guide card covers the main start button, so taps land on the card.</span></span></div>
+  <div class="bulgu"><b>2</b><span><span data-tr>"GÖREVLER" ekranından geri dönüş yok.</span><span data-en>The "Tasks" screen has no way back.</span></span></div>
+  <div class="bulgu"><b>3</b><span><span data-tr>"AYARLAR" düğmesi JavaScript hatası veriyor, hiçbir şey açılmıyor.</span><span data-en>The "Settings" button throws a JavaScript error and opens nothing.</span></span></div>
+</div>
+
+<h2><span data-tr>Fiyat</span><span data-en>Pricing</span></h2>
+<div class="izgara">
+  <div class="kart fiyat"><h3><span data-tr>Deneme</span><span data-en>Try</span></h3><div class="tutar">0 $</div><ul><li><span data-tr>1 motor raporu</span><span data-en>1 bot report</span></li><li><span data-tr>AI özeti yok</span><span data-en>No AI summary</span></li></ul></div>
+  <div class="kart fiyat"><h3><span data-tr>Tek tur</span><span data-en>Single run</span></h3><div class="tutar">5 $</div><ul><li><span data-tr>Botlar + AI özeti</span><span data-en>Bots + AI summary</span></li></ul></div>
+  <div class="kart fiyat one"><h3>Indie</h3><div class="tutar">15 $<small>/<span data-tr>ay</span><span data-en>mo</span></small></div><ul><li><span data-tr>20 tur</span><span data-en>20 runs</span></li><li><span data-tr>Her yeni sürümde 3 akışı tekrar oynar</span><span data-en>Replays 3 flows on every release</span></li></ul></div>
+  <div class="kart fiyat"><h3>Pro</h3><div class="tutar">39 $<small>/<span data-tr>ay</span><span data-en>mo</span></small></div><ul><li><span data-tr>100 tur</span><span data-en>100 runs</span></li><li><span data-tr>10 akış bekçisi</span><span data-en>10 watched flows</span></li></ul></div>
+</div>
+
+<h2><span data-tr>Dürüst olalım</span><span data-en>To be honest</span></h2>
+<div class="kart"><p><span data-tr>Botlar kurallarla oynar: yazıyı anlamaz, sıkılmayı ya da eğlenceyi ölçemez. Tek bir tuvale çizilen oyunların (Unity, Phaser) içini göremez. Form göndermez, satın almaz, başka siteye gitmez.</span><span data-en>The bots follow rules: they don't read text, and can't tell boredom or fun. They can't see inside canvas-only games (Unity, Phaser). They never submit forms, buy anything or leave your site.</span></p></div>
+
+<h2><span data-tr>Bekleme listesi</span><span data-en>Waitlist</span></h2>
+<!-- TODO(Eren): bekleme listesi için e-posta adresi ya da form adresi buraya; yayından önce belirlenecek. -->
+<a class="dugme" href="#bekleme-listesi"><span data-tr>Bekleme listesine katıl</span><span data-en>Join the waitlist</span></a>
+
+<footer><span data-tr>Test Botları, deneme sürümü. Yayın tarihi henüz yok.</span><span data-en>Test Bots, early preview. No launch date yet.</span></footer>
+</div>
+<script>
+function dil(d){document.documentElement.lang=d;document.getElementById('tr').classList.toggle('aktif',d==='tr');document.getElementById('en').classList.toggle('aktif',d==='en');}
+if((navigator.language||'').slice(0,2)!=='tr')dil('en');
+</script>
+</body>
+</html>
