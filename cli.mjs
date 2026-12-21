@@ -12,6 +12,7 @@ const { values, positionals } = parseArgs({
     cikti: { type: "string", default: "rapor" },
     tarzlar: { type: "string" },
     "sure-sn": { type: "string" },
+    kapsam: { type: "string" },
   },
 });
 const url = positionals[0];
@@ -21,6 +22,7 @@ const sonuc = await calistir(url, {
   hedefMetin: values["hedef-metin"],
   cikti: values.cikti,
   ...(values.tarzlar ? { tarzlar: values.tarzlar.split(",") } : {}),
+  ...(values.kapsam ? { kapsam: values.kapsam } : {}),
   ...(values["sure-sn"] ? { sureSiniri: Number(values["sure-sn"]) * 1000 } : {}),
 });
 const { bulgular, ozet, ai } = await raporYaz(sonuc, values.cikti);

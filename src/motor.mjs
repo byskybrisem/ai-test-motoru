@@ -80,7 +80,7 @@ function sayfayiOku(genislik) {
     const kontrol = tag === "label" || tag === "select" || (tag === "input" && ["checkbox", "radio", "range"].includes(el.type));
     const yazilir = kontrol || (tag === "textarea" || (tag === "input" && !["button", "submit", "checkbox", "radio", "range", "file", "reset", "image"].includes(el.type))) || el.isContentEditable;
     // Güvenlik: gerçek sitelerde form göndermez, satın almaz, silmez, başka siteye gitmez.
-    const riskli = ((el.type === "submit" || el.type === "image") && !!el.form) || el.type === "file" || /g[öo]nder|submit|sat[ıi]n al|[öo]deme|[öo]de\b|sepete|kay[ıi]t ol|[üu]ye ol|sign ?up|register|buy|pay\b|checkout|\bsil\b|delete|abone|subscribe|[çc][ıi]k[ıi][şs] yap|log ?out/i.test(etiket)
+    const riskli = ((el.type === "submit" || el.type === "image") && !!el.form) || el.type === "file" || /g[öo]nder|submit|send|sat[ıi]n al|[öo]deme|[öo]de\b|payment|sepete|kart|card|kay[ıi]t ol|[üu]ye ol|sign ?up|register|buy|pay\b|checkout|\bsil\b|delete|remove account|abone|subscribe|[çc][ıi]k[ıi][şs] yap|log ?out|[şs]ifre|parola|password|e-?posta(y[ıi])? de[ğg]i[şs]|change (e-?mail|password)|hesab[ıi] (sil|kapat|de[ğg]i[şs])|davet|invite|payla[şs]|share|transfer|withdraw|para [çc]ek/i.test(etiket)
       || (tag === "a" && el.href && new URL(el.href, location.href).origin !== location.origin);
     let kendine = false;
     if (tag === "a" && el.getAttribute("href") != null) {
@@ -188,7 +188,25 @@ async function cerezKapat(page) {
 
 /** Bir tarzla tek oyun. */
 async function oyna(browser, url, tarz, ayar, klasor) {
-  const context = await browser.newContext({ viewport: { width: ayar.genislik, height: ayar.yukseklik }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, locale: "tr-TR" });
+  const context = await browser.newContext({ viewport: { width: ayar.genislik, height: ayar.yukseklik }, isMobile: true, hasTouch: true, deviceScaleFactor: 1, locale: "tr-TR", serviceWorkers: "block" });
+  // Kapsam (site testi): tarayıcı doğrulanmış tam origin dışına gitmez, dışarıya veri göndermez.
+  const engellenen = { gezinme: 0, gonderim: 0, soket: 0 };
+  if (ayar.kapsam) {
+    const kapsam = new URL(ayar.kapsam).origin;
+    await context.route("**/*", (route) => {
+      const r = route.request();
+      let o; try { o = new URL(r.url()).origin; } catch { o = "?"; }
+      if (o === kapsam || r.url().startsWith("data:") || r.url().startsWith("blob:")) return route.continue();
+      if (r.isNavigationRequest()) { engellenen.gezinme++; return route.abort("blockedbyclient"); }
+      if (!["GET", "HEAD", "OPTIONS"].includes(r.method())) { engellenen.gonderim++; return route.abort("blockedbyclient"); }
+      return route.continue();
+    });
+    if (context.routeWebSocket) await context.routeWebSocket(/.*/, (ws) => {
+      let ayni = false;
+      try { const w = new URL(ws.url()); ayni = w.host === new URL(kapsam).host; } catch {}
+      if (ayni) ws.connectToServer(); else { engellenen.soket++; ws.close(); }
+    });
+  }
   await context.addInitScript(() => {
     window.__atmDegisim = 0;
     const baslat = () => new MutationObserver((l) => {
@@ -364,6 +382,7 @@ async function oyna(browser, url, tarz, ayar, klasor) {
   if ((hedefMetni || hedefTik) && sonuc.hedefSaniye == null) await olay("hedefe-ulasilamadi", hedefTik || hedefMetni, `${sonuc.adim} adımda hedefe varılamadı`);
   sonuc.kareler.push(await kareAl(page, klasor, `${tarz}-son`));
   sonuc.sure = sn();
+  if (ayar.kapsam) sonuc.engellenen = { ...engellenen };
   await context.close();
   return { sonuc, olaylar };
 }

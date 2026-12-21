@@ -6,6 +6,8 @@ on:
       url: { description: "Test edilecek adres", required: true, type: string }
       kimlik: { description: "Test kimliği", required: true, type: string }
       kisi: { description: "Kişi özeti", required: false, type: string, default: "" }
+      kapsam: { description: "Doğrulanmış tam origin", required: true, type: string }
+      belirtec: { description: "DNS TXT belirteci", required: true, type: string }
 permissions:
   contents: read
 jobs:
@@ -14,6 +16,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - name: Sahiplik ve kapsam kontrolü
+        env:
+          URL_ADRES: ${{ inputs.url }}
+          KAPSAM: ${{ inputs.kapsam }}
+          BELIRTEC: ${{ inputs.belirtec }}
+        run: node scripts/kapsam-kontrol.mjs
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -30,7 +38,8 @@ jobs:
         env:
           KIMLIK: ${{ inputs.kimlik }}
           URL: ${{ steps.adres.outputs.url }}
+          KAPSAM: ${{ inputs.kapsam }}
         run: |
           [[ "$KIMLIK" =~ ^[a-f0-9]{12}$ ]] || exit 1
-          node cli.mjs "$URL" --cikti rapor --sure-sn 100 || true
+          node cli.mjs "$URL" --cikti rapor --sure-sn 100 --kapsam "$KAPSAM" || true
           node scripts/site-sonuc.mjs rapor
