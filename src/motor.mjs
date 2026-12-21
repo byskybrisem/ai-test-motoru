@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 // Test motoru: verilen adresi gerçek bir tarayıcıda 5 tarzla oynar. AI kullanmaz.
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -115,7 +116,15 @@ function sayfayiOku(genislik) {
   }
   const metin = (document.body ? document.body.innerText : "").replace(/\s+/g, " ").slice(0, 4000);
   for (const o of ogeler) if (o.pencereArkasi) o.inView = false;
+  // Tuval: ekranın %40'ından fazlasını kaplayan canvas (oyun motorları, Unity/Phaser vb.).
+  let tuval = null;
+  for (const c of document.querySelectorAll("canvas")) {
+    const r = c.getBoundingClientRect();
+    const x = Math.max(r.left, 0), y = Math.max(r.top, 0), w = Math.min(r.right, vw) - x, h = Math.min(r.bottom, vh) - y;
+    if (w > 0 && h > 0 && w * h > 0.4 * vw * vh && (!tuval || w * h > tuval.w * tuval.h)) tuval = { x, y, w, h };
+  }
   return {
+    tuval,
     ogeler,
     tasanlar,
     yatayKayma: document.documentElement.scrollWidth > vw + 1,
@@ -235,6 +244,8 @@ async function oyna(browser, url, tarz, ayar, klasor) {
   sonuc.kareler.push(await kareAl(page, klasor, `${tarz}-0-acilis`));
 
   const bellek = { denenen: new Set(), sayac: new Map(), rastgele: rng(ayar.tohum + tarz.length) };
+  const tuvalDurum = { dokunus: 0, tepki: 0 };
+  const ekranOzeti = async () => createHash("sha1").update(await page.screenshot({ type: "jpeg", quality: 40 }).catch(() => Buffer.alloc(0))).digest("hex");
   // Ekranın yapısı: adres + basılabilir öğelerin yazıları. Kasa gibi değişen sayılar yapıyı değiştirmez.
   const imza = (d) => page.url() + "|" + ozet(d.ogeler.map((o) => o.etiket).sort().join("¦"));
   let durumImza = imza(durum);
@@ -263,6 +274,19 @@ async function oyna(browser, url, tarz, ayar, klasor) {
     const adaylar = durum.ogeler.filter((o) => !tehlikeli.has(o.etiket) && !(o.riskli && !ayar.riskliyeBas));
     // Her şey denendiyse, işe yarayan düğmelere yeniden basılabilir (ör. İLERİ, SAT).
     if (adaylar.length && adaylar.every((o) => bellek.denenen.has(o.id))) for (const o of adaylar) if (verimli.has(o.id)) bellek.denenen.delete(o.id);
+    // Tuvale çizilen ekranda DOM düğmesi yoksa ya da hepsi denendiyse tuvalin kendisine dokun.
+    if (durum.tuval && tuvalDurum.dokunus < 15 && (!adaylar.length || adaylar.every((o) => bellek.denenen.has(o.id)))) {
+      sonuc.adim++;
+      const t = durum.tuval, rr = bellek.rastgele;
+      const once = await ekranOzeti();
+      await page.mouse.click(t.x + t.w * (0.15 + 0.7 * rr()), t.y + t.h * (0.15 + 0.7 * rr())).catch(() => {});
+      if (sonuc.ilkDokunusSaniye == null) sonuc.ilkDokunusSaniye = sn();
+      await page.waitForTimeout(Math.max(ayar.bekleme, 600));
+      tuvalDurum.dokunus++;
+      if ((await ekranOzeti()) !== once) { tuvalDurum.tepki++; sonIlerleme = Date.now(); artArdaOlu = 0; }
+      durum = await page.evaluate(sayfayiOku, ayar.genislik).catch(() => durum);
+      continue;
+    }
     const karar = sec(tarz, { items: adaylar }, bellek);
     sonuc.adim++;
     const onceDegisim = await page.evaluate(() => window.__atmDegisim).catch(() => 0);
@@ -278,7 +302,8 @@ async function oyna(browser, url, tarz, ayar, klasor) {
       await page.waitForTimeout(ayar.bekleme);
       const yeni = await page.evaluate(sayfayiOku, ayar.genislik).catch(() => durum);
       if (imza(yeni) === onceImza) {
-        await olay("cikmaz-ekran", sonTiklanan, durum.ogeler.length ? `“${sonTiklanan}” sonrası bütün düğmeler denendi, geri dönülemedi` : `“${sonTiklanan}” sonrası ekranda basılacak hiçbir şey yok`);
+        // Tuval ekranı (oyun) DOM düğmesi taşımaz; çıkmaz ekran sayılmaz.
+        if (!durum.tuval) await olay("cikmaz-ekran", sonTiklanan, durum.ogeler.length ? `“${sonTiklanan}” sonrası bütün düğmeler denendi, geri dönülemedi` : `“${sonTiklanan}” sonrası ekranda basılacak hiçbir şey yok`);
         // Gerçek oyuncu gibi uygulamayı yeniden açar, bu düğmeye bir daha basmaz.
         if (++yenidenAcma > 3 || !sonTiklanan) break;
         tehlikeli.add(sonTiklanan);
@@ -334,6 +359,8 @@ async function oyna(browser, url, tarz, ayar, klasor) {
     const yeniImza = imza(durum);
     if (yeniImza !== durumImza) { sonuc.gecis++; durumImza = yeniImza; bellek.denenen.clear(); verimli.clear(); }
   }
+  sonuc.tuval = tuvalDurum.dokunus ? { ...tuvalDurum } : null;
+  if (tuvalDurum.dokunus >= 3 && tuvalDurum.tepki === 0) await olay("tuval-tepkisiz", "", `Tuvale ${tuvalDurum.dokunus} kez dokunuldu, ekran hiç değişmedi`);
   if ((hedefMetni || hedefTik) && sonuc.hedefSaniye == null) await olay("hedefe-ulasilamadi", hedefTik || hedefMetni, `${sonuc.adim} adımda hedefe varılamadı`);
   sonuc.kareler.push(await kareAl(page, klasor, `${tarz}-son`));
   sonuc.sure = sn();

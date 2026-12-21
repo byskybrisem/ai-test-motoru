@@ -1,0 +1,36 @@
+name: Site testi (olvex.com.tr Test et kutusu)
+run-name: site ${{ inputs.kimlik }} ${{ inputs.kisi }}
+on:
+  workflow_dispatch:
+    inputs:
+      url: { description: "Test edilecek adres", required: true, type: string }
+      kimlik: { description: "Test kimliği", required: true, type: string }
+      kisi: { description: "Kişi özeti", required: false, type: string, default: "" }
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Adresi doğrula
+        id: adres
+        env:
+          ISSUE_BODY: "### Adres\n\n${{ inputs.url }}"
+        run: node scripts/issue-oku.mjs
+      - name: Botları çalıştır
+        if: steps.adres.outputs.url != ''
+        env:
+          KIMLIK: ${{ inputs.kimlik }}
+          URL: ${{ steps.adres.outputs.url }}
+        run: |
+          [[ "$KIMLIK" =~ ^[a-f0-9]{12}$ ]] || exit 1
+          node cli.mjs "$URL" --cikti rapor --sure-sn 100 || true
+          node scripts/site-sonuc.mjs rapor

@@ -2,7 +2,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { TARZLAR } from "./tarzlar.mjs";
-import { birlestir, enOnemli, duzeltmeIstegi } from "./analiz.mjs";
+import { ayir, birlestir, enOnemli, duzeltmeIstegi } from "./analiz.mjs";
 
 const kacis = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -58,7 +58,7 @@ export async function aiOzet(sonuc, bulgular, klasor) {
 }
 
 export async function raporYaz(sonuc, klasor) {
-  const bulgular = birlestir(sonuc.olaylar, sonuc.hedef);
+  const { kesin: bulgular, supheli } = ayir(birlestir(sonuc.olaylar, sonuc.hedef), sonuc.tarzlar.length);
   const ai = await aiOzet(sonuc, bulgular, klasor);
   const ozet = ai?.metin || sablonOzet(sonuc, bulgular);
   const istek = duzeltmeIstegi(bulgular, sonuc.url);
@@ -78,11 +78,13 @@ export async function raporYaz(sonuc, klasor) {
 <h2>En önemli sorunlar</h2>${ust.length ? ust.map(kart).join("") : "<p>Ciddi sorun bulunmadı.</p>"}
 <h2>Botlar ne yaptı</h2><table><tr><th>Bot</th><th>Adım</th><th>İlk dokunuş (sn)</th><th>Hedef (sn)</th><th>En uzun boş süre (sn)</th><th>Bıraktı mı</th></tr>${tarzSatirlari}</table>
 ${bulgular.length > 3 ? `<h2>Diğer bulgular</h2>${bulgular.slice(3).map(kart).join("")}` : ""}
+${supheli.length ? `<details><summary>Tek botun gördüğü, doğrulanmamış ${supheli.length} bulgu</summary>${supheli.map(kart).join("")}</details>` : ""}
+${sonuc.tarzlar.some((t) => t.tuval) ? `<p class="not">Ekran tuvale çizilmiş (oyun motoru). Botlar tuvale ${sonuc.tarzlar.reduce((n, t) => n + (t.tuval?.dokunus || 0), 0)} kez dokundu, ekran ${sonuc.tarzlar.reduce((n, t) => n + (t.tuval?.tepki || 0), 0)} kez değişti.</p>` : ""}
 <h2>Kodlama aracına yapıştır</h2><pre>${kacis(istek)}</pre>
 ${sonuc.tarzlar.some((t) => t.cerez) ? `<p class="not">Botlar önce çerez bandını kapattı (“${kacis(sonuc.tarzlar.find((t) => t.cerez).cerez)}”).</p>` : ""}
-<p class="not">Bu raporu kurallı test botları üretti; botlar yazıyı anlamaz, sıkılmayı ya da eğlenceyi ölçemez. ${ai ? `Özeti ${kacis(ai.model)} yazdı.` : "Özet şablonla yazıldı, AI kullanılmadı."}</p>
+<p class="not">Bu raporu kurallı test botları üretti. ${ai ? `Özeti ${kacis(ai.model)} yazdı.` : "Özet şablonla yazıldı, AI kullanılmadı."}</p>
 </body></html>`;
   await writeFile(join(klasor, "rapor.html"), html);
-  await writeFile(join(klasor, "bulgular.json"), JSON.stringify({ ...sonuc, bulgular, ozet, ai: ai ? { model: ai.model, kullanim: ai.kullanim } : null }, null, 2));
+  await writeFile(join(klasor, "bulgular.json"), JSON.stringify({ ...sonuc, bulgular, supheli, ozet, ai: ai ? { model: ai.model, kullanim: ai.kullanim } : null }, null, 2));
   return { bulgular, ozet, ai };
 }

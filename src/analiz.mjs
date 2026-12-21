@@ -9,6 +9,8 @@ export const TURLER = {
     oneri: "Konsoldaki hatayı düzelt; hata bazı düğmelerin çalışmamasına yol açabilir." },
   "olu-dugme": { agirlik: 2, baslik: "Basılınca hiçbir şey olmayan düğme",
     oneri: "Düğmeye bir işlev bağla ya da devre dışıysa soluk göster ve neden kapalı olduğunu yaz." },
+  "tuval-tepkisiz": { agirlik: 3, baslik: "Oyun ekranı dokunuşlara tepki vermiyor",
+    oneri: "Tuval (canvas) dokunma/tıklama olaylarını dinliyor mu kontrol et; mobilde pointer/touch olaylarını ekle." },
   "cikmaz-ekran": { agirlik: 2, baslik: "Çıkışı olmayan ekran",
     oneri: "Bu ekrana geri ya da kapat düğmesi ekle." },
   "yavas-acilis": { agirlik: 2, baslik: "Yavaş açılış",
@@ -65,4 +67,12 @@ export function duzeltmeIstegi(liste, url) {
     return `${i + 1}. ${b.baslik}${etiket}.${ayrinti} Öneri: ${b.oneri}`;
   });
   return `${url} adresindeki uygulamada otomatik test şu sorunları buldu. Her birini düzelt, başka bir şeyi değiştirme:\n${satirlar.join("\n")}`;
+}
+
+// Tek bir botun gördüğü ve gürültüye açık bulgular doğrulanmamış sayılır (en az 3 bot çalıştıysa).
+const GURULTULU = new Set(["ortulu-dugme", "olu-dugme", "tasan-yazi", "yatay-kayma", "cikmaz-ekran", "tekrar-basma"]);
+export function ayir(bulgular, tarzSayisi) {
+  const kesin = [], supheli = [];
+  for (const b of bulgular) (tarzSayisi >= 3 && b.tarzlar.length === 1 && GURULTULU.has(b.tur) ? supheli : kesin).push(b);
+  return { kesin, supheli };
 }

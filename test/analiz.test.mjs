@@ -59,3 +59,12 @@ test("şablon özet hedef sonucunu söyler", () => {
   const sonuc = { hedef: "X", tarzlar: [{ hedefSaniye: 4.2 }, { hedefSaniye: null }] };
   assert.match(sablonOzet(sonuc, []), /2 test botundan 1 tanesi hedefe ulaştı \(en hızlısı 4.2 saniyede\)/);
 });
+
+import { ayir } from "../src/analiz.mjs";
+test("tek botun gördüğü gürültülü bulgu doğrulanmamış sayılır, hata kesin kalır", () => {
+  const b = (tur, tarzlar) => ({ tur, tarzlar, etiket: "x" });
+  const { kesin, supheli } = ayir([b("ortulu-dugme", ["merakli"]), b("ortulu-dugme", ["aceleci", "merakli"]), b("js-hatasi", ["rastgele"])], 5);
+  assert.deepEqual(kesin.map((x) => x.tur), ["ortulu-dugme", "js-hatasi"]);
+  assert.deepEqual(supheli.map((x) => x.tarzlar), [["merakli"]]);
+  assert.equal(ayir([b("olu-dugme", ["merakli"])], 1).kesin.length, 1);
+});
