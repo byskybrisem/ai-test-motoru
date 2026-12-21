@@ -1,0 +1,43 @@
+name: Toplu test (herkese açık vibe coding uygulamaları)
+on:
+  workflow_dispatch:
+  push:
+    paths: ['toplu-hedefler.json', '.github/workflows/toplu-test.yml']
+permissions:
+  contents: read
+jobs:
+  liste:
+    runs-on: ubuntu-latest
+    outputs:
+      hedefler: ${{ steps.l.outputs.hedefler }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: l
+        run: echo "hedefler=$(node -e 'console.log(JSON.stringify(require("./toplu-hedefler.json")))')" >> "$GITHUB_OUTPUT"
+  test:
+    needs: liste
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        hedef: ${{ fromJson(needs.liste.outputs.hedefler) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Botları çalıştır
+        env:
+          URL: ${{ matrix.hedef.url }}
+          AD: ${{ matrix.hedef.ad }}
+        run: ATM_KARE_LOG=3 node cli.mjs "$URL" --cikti "rapor-$AD" || echo "Test tamamlanamadı: $URL"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rapor-${{ matrix.hedef.ad }}
+          path: rapor-${{ matrix.hedef.ad }}/
+          retention-days: 14
