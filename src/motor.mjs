@@ -50,16 +50,19 @@ function sayfayiOku(genislik) {
     let ortulu = false, ortuluBy = "";
     if (inView) {
       const ust = document.elementFromPoint(cx, cy);
-      const pencere = ust && ust.closest && ust.closest("dialog[open],[role=dialog],[aria-modal=true]");
+      const ur = ust && ust.getBoundingClientRect ? ust.getBoundingClientRect() : null;
+      const tamEkran = ur && ur.width * ur.height > 0.6 * vw * vh; // açık menü arka planı gibi
+      const pencere = (ust && ust.closest && ust.closest("dialog[open],[role=dialog],[aria-modal=true]")) || (tamEkran ? ust : null);
       // Açık bir pencerenin arkasında kalmak normaldir; sadece pencere dışından örtülme hata sayılır.
       if (ust && ust !== el && !el.contains(ust) && !ust.contains(el) && !(pencere && !pencere.contains(el))) { ortulu = true; ortuluBy = tanimla(ust); }
     }
     const tag = el.tagName.toLowerCase();
-    const yazilir = (tag === "textarea" || (tag === "input" && !["button", "submit", "checkbox", "radio", "range", "file", "reset", "image"].includes(el.type))) || el.isContentEditable;
+    const kontrol = tag === "label" || tag === "select" || (tag === "input" && ["checkbox", "radio", "range"].includes(el.type));
+    const yazilir = kontrol || (tag === "textarea" || (tag === "input" && !["button", "submit", "checkbox", "radio", "range", "file", "reset", "image"].includes(el.type))) || el.isContentEditable;
     // Güvenlik: gerçek sitelerde form göndermez, satın almaz, silmez, başka siteye gitmez.
     const riskli = ((el.type === "submit" || el.type === "image") && !!el.form) || el.type === "file" || /g[öo]nder|submit|sat[ıi]n al|[öo]deme|[öo]de\b|sepete|kay[ıi]t ol|[üu]ye ol|sign ?up|register|buy|pay\b|checkout|\bsil\b|delete|abone|subscribe|[çc][ıi]k[ıi][şs] yap|log ?out/i.test(etiket)
       || (tag === "a" && el.href && new URL(el.href, location.href).origin !== location.origin);
-    ogeler.push({ id, etiket, tag, yazilir, riskli, x: r.left, y: r.top + scrollY, w: r.width, h: r.height, inView, ortulu, ortuluBy });
+    ogeler.push({ id, etiket, tag, yazilir, metinAlani: yazilir && !kontrol, riskli, x: r.left, y: r.top + scrollY, w: r.width, h: r.height, inView, ortulu, ortuluBy });
   }
   const tasanlar = [];
   for (const el of document.querySelectorAll("body *")) {
@@ -245,7 +248,7 @@ async function oyna(browser, url, tarz, ayar, klasor) {
       const hedefOge = page.locator(`[data-atm-id="${o.id}"]`).first();
       const basildi = await hedefOge.click({ force: true, timeout: 3000 }).then(() => true, () => false);
       if (!basildi) continue;
-      if (o.yazilir) await page.keyboard.type(/mail/i.test(o.etiket) ? "test@ornek.com" : "Deneme 12", { delay: 20 });
+      if (o.metinAlani) await page.keyboard.type(/mail/i.test(o.etiket) ? "test@ornek.com" : "Deneme 12", { delay: 20 });
       if (sonuc.ilkDokunusSaniye == null) sonuc.ilkDokunusSaniye = sn();
       // Tepkiyi bekle: değişim olursa erken çık.
       let tepki = null;
@@ -256,7 +259,9 @@ async function oyna(browser, url, tarz, ayar, klasor) {
       }
       await page.waitForTimeout(ayar.bekleme);
       const degisti = tepki != null || (await page.evaluate(() => window.__atmDegisim).catch(() => null)) !== onceDegisim || page.url() !== onceUrl;
-      if (!degisti) {
+      if (!degisti && o.yazilir) {
+        // Yazı alanı, onay kutusu: değer değişir ama sayfa yapısı değişmez; ölü düğme sayılmaz.
+      } else if (!degisti) {
         artArdaOlu++;
         await olay("olu-dugme", o.etiket, o.ortulu ? `Dokunuş üstteki öğeye gitti (${o.ortuluBy})` : "Dokununca ekranda hiçbir şey değişmedi", { x: o.x, y: o.y, w: o.w, h: o.h });
       } else {
