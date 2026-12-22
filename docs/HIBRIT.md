@@ -90,3 +90,12 @@ Aynı senaryo bütçesiyle `kural`, `ai`, `hibrit` ve AI'sız kontrol `mut` modl
 - `ai-hedefli.mjs`: her çağrı tek işlem + tek kapsanmamış blok (kaynak parçasıyla), şema kısıtlı çıktı, ardından deterministik mutasyon; yeni blok/belirti AI kaynaklı mı ayrı ölçülür.
 - `hafiza.mjs`: yalnız `kanitli_hata` ve rol/ofset belirteçlerinden oluşan soyut yapı yazılır; `yapiOrnekle` başka şartnamede aynı rolleri bulursa senaryo üretir. Aynı koşudaki tekrarlar ayrı doğrulama sayılmaz.
 Sınırlar: zamanla ulaşılan durumlar (durumlar haritasında yolu olmayan) dizi üretiminde yok; GG.AA.YYYY dışındaki metin desenleri ve haftanın günü boyutu üretilmiyor; rol adları şartnamede yoksa hafıza transferi olmaz.
+
+## v4 (deney4.mjs)
+
+- **Adil bütçe:** önce her uygun işleme round-robin asgari kota (en az 2 senaryo, bütçenin en fazla %60'ı), kritik sınırlar önce (eşik altı/eşit/üstü, geçiş, null, takvim ucu). Kalan üretici senaryoları risk ağırlıklı round-robin ile, sonra kapsama yönlü mutasyon işlem başına sırayla, kapsanmamış bloğu olan işlemlere ek pay. Rapor `islemKapsami` ile her işlemin senaryo sayısını verir.
+- **Önce doğrulama:** girdi çalıştırmadan ve küçültmeden önce şartnameye göre denetlenir: bilinmeyen alan, eksik (undefined) ile null ayrımı, tamsayı, alt/üst sınır, ilişkisel önkoşul. Geçersiz girdi çalıştırılmaz, hata sayılmaz; neden `gecerlilik` altında raporlanır. Küçültme de geçersiz adayı reddeder.
+- **Adaptör/oracle şekil denetimi:** bir işlemin hatalarının en az yarısında beklenen ile gözlenen arasında tip ya da anahtar uyuşmazlığı varsa (ör. işlem kimlik döndürüyor, oracle satır nesnesi bekliyor) o işlemin bulguları silinmez, `şüpheli` listesine taşınır.
+- **AI varsayılan kapalı:** eşit bütçeli sentetik ölçümlerde 1.5B yerel model AI'sız mutasyona göre doğrulanmış yeni belirti getirmedi. Bu yüzden model adresi açıkça verilmedikçe AI çağrılmaz. Verildiğinde hibrit, yalnız mutasyon `tikanmaEsigi` (25) ardışık senaryo boyunca yeni blok bulamazsa ve kapsanmamış blok varsa düşük bütçeli hedefli öneri ister.
+- **Hafıza:** yalnız kanıtlı, anonim yapısal kalıplar; öncelik yalnız işlem içi sırayı değiştirir, işlem kapsamını bozmaz. Belirsiz ya da şüpheli bulgu hafızaya yazılmaz.
+- **Sınır:** recall ve yanlış alarm hedefleri (≥%70, <%1) yalnız bağımsız kör testle doğrulanabilir; geliştirme setlerindeki sonuçlar iyimserdir.
