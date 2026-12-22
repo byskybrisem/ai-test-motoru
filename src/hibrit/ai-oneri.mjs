@@ -4,11 +4,11 @@
 // - Şema dışı ve daha önce görülmüş (tekrar) öneriler elenir; sıcaklık turdan tura değişir (çeşitlilik).
 // - Bütçe: en fazla çağrı ve süre. Karar vermez; kararı kural katmanı verir.
 import { senaryoOner } from "./model.mjs";
-import { specSemaMetni } from "./sinir.mjs";
+import { specSemaMetni, specJsonSema } from "./sinir.mjs";
 
 const anahtar = (s) => s.islem + "\u0000" + JSON.stringify(s.girdi);
 
-export async function butceliOneri({ istemci, spec, sozlesme, eksikHucreler, gorulen = new Set(), dogrula, duzelt = null, astEsikleri = [], hipotezler = [], butce = { cagri: 6, sureMs: 600000 }, senaryoBasina = 4 }) {
+export async function butceliOneri({ istemci, spec, sozlesme, eksikHucreler, gorulen = new Set(), dogrula, duzelt = null, astEsikleri = [], hipotezler = [], butce = { cagri: 6, sureMs: 600000 }, senaryoBasina = 4, maksToken = 1200, semaKisiti = false }) {
   const t0 = performance.now();
   const modulEksik = new Map();
   for (const h of eksikHucreler) { const [islem] = h.split("|"); if (!spec.islemler[islem]) continue; modulEksik.set(islem, [...(modulEksik.get(islem) || []), h]); }
@@ -29,7 +29,7 @@ export async function butceliOneri({ istemci, spec, sozlesme, eksikHucreler, gor
       `Bu işlem için ${senaryoBasina} FARKLI senaryo öner. Örneği kopyalama; her senaryo farklı bir sözleşme cümlesini veya sınırı sınasın. Her biri {"islem":"${islem}","ad","hipotez","risk","hucre","girdi"} alanlarını taşısın; "hucre" yukarıdaki sınanmamış alanlardan biri olsun ya da "hipotez:<kısa ad>". Yalnız JSON dizi döndür.`
     ].filter(Boolean).join("\n\n");
     const once = istemci.cagrilar.length;
-    const gelen = await senaryoOner(istemci, { sistem: "Sen bir test tasarımcısısın. Hipotez ve sınır girdisi önerirsin; doğru/yanlış kararı vermezsin. Yalnız JSON.", kullanici }, (s) => (s.islem !== islem ? "farklı işlem" : dogrula(s)), { sicaklik: SICAKLIK[i % SICAKLIK.length], tohum: 11 + i, duzelt });
+    const gelen = await senaryoOner(istemci, { sistem: "Sen bir test tasarımcısısın. Hipotez ve sınır girdisi önerirsin; doğru/yanlış kararı vermezsin. Yalnız JSON.", kullanici }, (s) => (s.islem !== islem ? "farklı işlem" : dogrula(s)), { sicaklik: SICAKLIK[i % SICAKLIK.length], tohum: 11 + i, duzelt, maksToken, jsonSema: semaKisiti ? specJsonSema(spec, islem, senaryoBasina) : null });
     istatistik.cagri++;
     const kayit = istemci.cagrilar[once];
     istatistik.onerilen += kayit?.onerilen || 0; istatistik.semaRed += (kayit?.reddedilen || []).length;

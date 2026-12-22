@@ -74,3 +74,15 @@ test("birleşik mod: sahte yerel model ile bütçeli öneri, tekrar/şema eleme 
     assert.ok(r.bulgular.some((b) => b.islem === "kiosk.tarih" && b.sonuc === "hata"), "AI önerisi K7'yi bulmalı");
   } finally { sunucu.close(); }
 });
+
+test("şartnameden JSON şeması: girdi zorunlu, işlem sabit, adet sınırlı", async () => {
+  const { specJsonSema } = await import("../src/hibrit/sinir.mjs");
+  const { SPEC } = await import("./hibrit/sentetik/sozlesme.mjs");
+  for (const islem of Object.keys(SPEC.islemler)) {
+    const s = specJsonSema(SPEC, islem, 3);
+    const oge = s.properties.senaryolar.items;
+    assert.ok(oge.required.includes("girdi"));
+    assert.deepEqual(oge.properties.islem.enum, [islem]);
+    assert.equal(s.properties.senaryolar.maxItems, 3);
+  }
+});

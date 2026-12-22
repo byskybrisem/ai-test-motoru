@@ -19,6 +19,7 @@ export async function modelBaglan(url = "http://127.0.0.1:8081/v1", { zamanAsimi
 
 // Model çıktısından JSON dizisini çıkarır. Dizi yarıda kesildiyse tamamlanmış nesneleri kurtarır.
 function jsonDiziCikar(metin) {
+  try { const o = JSON.parse(metin); if (Array.isArray(o)) return { dizi: o, kurtarildi: false }; if (o && Array.isArray(o.senaryolar)) return { dizi: o.senaryolar, kurtarildi: false }; } catch {}
   const s = metin.indexOf("[");
   if (s < 0) return { dizi: null, kurtarildi: false };
   const e = metin.lastIndexOf("]");
@@ -36,7 +37,7 @@ function jsonDiziCikar(metin) {
 
 // istem: { sistem, kullanici }; dogrula(senaryo) -> hata metni | null
 // duzelt (isteğe bağlı): yalnız yapısal onarım (ör. dizi verilmişse nesneye sarmak). Kaç senaryonun onarıldığı kaydedilir.
-export async function senaryoOner(istemci, istem, dogrula, { sicaklik = 0.2, tohum = 7, maksToken = 2500, duzelt = null } = {}) {
+export async function senaryoOner(istemci, istem, dogrula, { sicaklik = 0.2, tohum = 7, maksToken = 2500, duzelt = null, jsonSema = null } = {}) {
   const t0 = performance.now();
   const kayit = { no: istemci.cagrilar.length + 1, model: istemci.model, baslangic: new Date().toISOString() };
   try {
@@ -44,6 +45,8 @@ export async function senaryoOner(istemci, istem, dogrula, { sicaklik = 0.2, toh
       method: "POST", headers: { "content-type": "application/json" },
       signal: AbortSignal.timeout(istemci.zamanAsimiMs),
       body: JSON.stringify({ model: istemci.model, temperature: sicaklik, seed: tohum, max_tokens: maksToken,
+        // İsteğe bağlı şema kısıtı: yerel sunucu yanıtı bu JSON şemasına uyan dilbilgisiyle üretir.
+        ...(jsonSema ? { response_format: { type: "json_object", schema: jsonSema } } : {}),
         messages: [{ role: "system", content: istem.sistem }, { role: "user", content: istem.kullanici }] })
     });
     const j = await r.json();
@@ -53,6 +56,7 @@ export async function senaryoOner(istemci, istem, dogrula, { sicaklik = 0.2, toh
     kayit.yanitToken = j?.usage?.completion_tokens ?? null;
     kayit.hamCikti = ham;
     kayit.bitisNedeni = j?.choices?.[0]?.finish_reason ?? null;
+    kayit.semaKisiti = !!jsonSema;
     const { dizi, kurtarildi } = jsonDiziCikar(ham);
     kayit.kismiKurtarma = kurtarildi;
     const gecerli = [], reddedilen = []; let onarilan = 0;

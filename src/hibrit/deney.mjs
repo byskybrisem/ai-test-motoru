@@ -57,7 +57,7 @@ export async function hibritDeney(o) {
   if (mod !== "kural" && istemci) {
     const gorulen = new Set(kuralSenaryolari.map(anahtar));
     const kapsanan = new Set(kuralSenaryolari.map((s) => s.hucre));
-    const r = await butceliOneri({ istemci, spec, sozlesme, eksikHucreler: evren.filter((h) => !kapsanan.has(h)), gorulen, dogrula: specDogrulayici(spec), duzelt: (s) => { if (s && Array.isArray(s.girdi)) s.girdi = { adimlar: s.girdi }; return s; }, astEsikleri: ast, hipotezler: hipotezSatirlari(kaliplar), butce });
+    const r = await butceliOneri({ istemci, spec, sozlesme, eksikHucreler: evren.filter((h) => !kapsanan.has(h)), gorulen, dogrula: specDogrulayici(spec), duzelt: (s) => { if (s && Array.isArray(s.girdi)) s.girdi = { adimlar: s.girdi }; return s; }, astEsikleri: ast, hipotezler: hipotezSatirlari(kaliplar), butce, senaryoBasina: o.senaryoBasina ?? 4, maksToken: o.maksToken ?? 1200, semaKisiti: !!o.semaKisiti });
     aiSenaryolari = r.senaryolar; aiIst = r.istatistik;
   }
   sureler.aiMs = sure(t);

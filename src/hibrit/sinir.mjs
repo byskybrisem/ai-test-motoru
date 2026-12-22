@@ -206,3 +206,30 @@ export function specSemaMetni(spec, islem) {
   if (t.durumMakinesi) return `girdi={"adimlar":[{"olay":<${t.durumMakinesi.olaylar.map((o) => o.olay + (o.notification_type ? "(notification_type=" + o.notification_type + ")" : "")).join("|")}>} | {"bekle_sn":sayı} | {"bekle_dk":sayı} | {"durum":true}]} (en az bir {"durum":true})`;
   return "girdi={" + Object.entries(t.parametreler).map(([a, p]) => `"${a}":${p.tur === "enum" ? p.degerler.map((x) => JSON.stringify(x)).join("|") : p.tur === "zaman" ? "ISO tarih" : p.tur}${p.nullable ? "|null" : ""}`).join(", ") + "}";
 }
+
+// Şartnameden JSON şeması: yerel modelin çıktısını sözdizimsel olarak kısıtlamak için (response_format).
+// Anlamsal doğrulama yine specDogrulayici'de; şema yalnız biçimi zorlar.
+export function specJsonSema(spec, islem, adet = 4) {
+  const t = spec.islemler[islem];
+  let girdi;
+  if (t.durumMakinesi) {
+    const dm = t.durumMakinesi;
+    girdi = { type: "object", properties: { adimlar: { type: "array", minItems: 2, maxItems: dm.enFazlaAdim || 14, items: { anyOf: [
+      { type: "object", properties: { olay: { enum: dm.olaylar.map((o) => o.olay) } }, required: ["olay"], additionalProperties: false },
+      { type: "object", properties: { bekle_sn: { type: "integer", minimum: 0, maximum: dm.enFazlaBeklemeSn || 90000 } }, required: ["bekle_sn"], additionalProperties: false },
+      { type: "object", properties: { bekle_dk: { type: "integer", minimum: 0, maximum: Math.floor((dm.enFazlaBeklemeSn || 90000) / 60) } }, required: ["bekle_dk"], additionalProperties: false },
+      { type: "object", properties: { durum: { enum: [true] } }, required: ["durum"], additionalProperties: false }
+    ] } } }, required: ["adimlar"], additionalProperties: false };
+  } else {
+    const props = {}, req = [];
+    for (const [ad, p] of Object.entries(t.parametreler || {})) {
+      let sc = p.tur === "enum" ? { enum: p.degerler } : p.tur === "sayi" ? { type: "number" } : p.tur === "bool" ? { type: "boolean" } : { type: "string" };
+      if (p.nullable) sc = { anyOf: [sc, { type: "null" }] };
+      props[ad] = sc; if (p.zorunlu) req.push(ad);
+    }
+    girdi = { type: "object", properties: props, required: req, additionalProperties: false };
+  }
+  const oge = { type: "object", properties: { islem: { enum: [islem] }, ad: { type: "string" }, hipotez: { type: "string" }, risk: { type: "string" }, hucre: { type: "string" }, girdi },
+    required: ["islem", "ad", "hipotez", "hucre", "girdi"], additionalProperties: false };
+  return { type: "object", properties: { senaryolar: { type: "array", minItems: 1, maxItems: adet, items: oge } }, required: ["senaryolar"], additionalProperties: false };
+}
