@@ -50,3 +50,27 @@ test("hafıza: yeniden açılınca kalıcı; kör koşu yazmaz; doğrulanmamış
   const kayit = JSON.stringify(hafizaAc(yol, { projeKimligi: "x" }).tum());
   assert.ok(!/proje-A|vaka|script/.test(kayit), "kayıtta proje adı, vaka anahtarı ya da serbest metin olmamalı");
 });
+
+test("birleşik mod: sahte yerel model ile bütçeli öneri, tekrar/şema eleme ve modül dağılımı", async () => {
+  const http = await import("node:http");
+  let n = 0;
+  const sunucu = http.createServer((req, res) => {
+    let g = ""; req.on("data", (c) => (g += c)); req.on("end", () => {
+      res.setHeader("content-type", "application/json");
+      if (req.url === "/v1/models") return res.end(JSON.stringify({ data: [{ id: "sahte" }] }));
+      const islem = /İŞLEM: (\S+)/.exec(JSON.parse(g).messages[1].content)[1]; n++;
+      const oneri = islem === "kiosk.tarih" ? [{ islem, ad: "a", hucre: "hipotez:ay", girdi: { s: "31.06.2027 10:00" } }, { islem, ad: "b", girdi: { s: 5 } }] : [{ islem, ad: "x", girdi: {} }];
+      res.end(JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: JSON.stringify(oneri) } }], usage: { prompt_tokens: 10, completion_tokens: 5 } }));
+    });
+  });
+  await new Promise((r) => sunucu.listen(0, "127.0.0.1", r));
+  try {
+    const { modelBaglan } = await import("../src/hibrit/model.mjs");
+    const istemci = await modelBaglan(`http://127.0.0.1:${sunucu.address().port}/v1`);
+    const r = await hibritDeney({ spec: SPEC, kurallar: KURALLAR, yakala: yakalayici(new Set(["K7"])), mod: "ai", istemci, butce: { cagri: 6, sureMs: 60000 }, sozlesme: SOZLESME });
+    assert.equal(r.token.cagri, 6);
+    assert.ok(r.ai.semaRed >= 1);
+    assert.ok(Object.keys(r.ai.modulDagilimi).length >= 1);
+    assert.ok(r.bulgular.some((b) => b.islem === "kiosk.tarih" && b.sonuc === "hata"), "AI önerisi K7'yi bulmalı");
+  } finally { sunucu.close(); }
+});

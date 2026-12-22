@@ -62,3 +62,20 @@ node src/hibrit/calistir.mjs --kurallar kurallar.mjs --senaryolar senaryolar.jso
 Çıktı: `girdiler.json`, `bulgular.json` (aşama süreleri ve sayıları dahil).
 
 CI, bilerek iki hatalı kendi sentetik sayfamızda (`test/hibrit/sayfa/`) tarayıcı yakalamayı doğrular.
+
+## Genel hibrit mimari (v2)
+
+| Katman | Dosya | Ne yapar |
+|---|---|---|
+| Şartname | proje tarafında | Sözleşmeden işlemler, parametre tipleri, eşikler, durum makinesi (durumlar, olaylar, zamanlı eşikler, pencereler), metamorfik ilişkiler |
+| Kod eşikleri | `ast-esik.mjs` | TypeScript sözdizim ağacından karşılaştırma ve sabit ifadelerindeki sayısal sınırlar. Kod doğru varsayılmaz; sözleşme eşiğine yakın kod eşiği ayrıca sınanır |
+| Deterministik üretim | `sinir.mjs` | Eşik altı/eşit/üstü, null/boş, takvim uçları, taşma, her durumdan her olay, zamanlı geçişler, pencere, sıra, ikili kombinasyon, metamorfik; şema doğrulayıcı |
+| AI önerisi | `ai-oneri.mjs`, `model.mjs` | Yalnız yerel model. Eksik kapsam hücrelerine göre modüller arası sıralı istem, sıcaklık döngüsü, tekrar ve şema eleme, çağrı/süre bütçesi, ham çağrı kaydı |
+| Yürütme ve oracle | `deney.mjs`, `karsilastir.mjs` | İzole çalıştırıcı + bağımsız kural; her hata 2 kez daha yeniden üretilir, zamanlı işlemlerde zaman kaydırma kontrolü; tutarsızsa belirsiz |
+| Kök birleştirme | `deney.mjs` | Aynı belirti (işlem + kural + kök) tek bulgu; farklı koşullardaki görünümler `altKurallar` altında tutulur, ayrı kök kanıtı olmadan ayrı sayılmaz |
+| Yanlış pozitif | `deney.mjs` | Temiz eş (hatasız sürüm) verildiğinde aynı senaryolar orada da koşulur; orada "hata" çıkan her şey yanlış pozitiftir |
+| Hata hafızası | `hafiza.mjs` | Sürümlü JSONL; yalnız kontrollü sözlük alanları; doğrulanmış ve 2+ kez üretilmiş hata; proje izolasyonu, opt-in paylaşım, kör koşuda salt okunur, held-out engeli; benzerliğe göre kalıp getirme, üretici önceliği ve AI hipotezi |
+
+Ölçüm çıktısı (her mod için): süreler (AST, üretim, AI, yürütme+kural, doğrulama, toplam), token, tepe RAM (koşucu ve model sunucusu), senaryo sayıları, AI kabul/şema reddi/tekrar, hücre kapsamı, madde kapsamı (proje tanımlı), benzersiz bulgu, belirsiz, yanlış pozitif.
+
+Sentetik kıyas (`test/hibrit/sentetik`): uydurma kiosk uygulaması, 12 enjekte hata ve temiz eş. Hataları ve kuralları aynı kişi yazdığı için bu ölçüm iyimserdir; gerçek kanıt kör veridir.

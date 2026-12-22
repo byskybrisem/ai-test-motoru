@@ -113,6 +113,8 @@ export async function hibritDeney(o) {
     }
   }
   const hucreKapsam = kapsam(senaryolar, evren);
+  // Sözleşme maddesi kapsamı: üreticiden bağımsız tanımlanan maddelere (id, eşleştirici) en az bir senaryo dokundu mu
+  const maddeKapsami = o.maddeler ? (() => { const kap = o.maddeler.filter(([, f]) => senaryolar.some((x) => { try { return f(x); } catch { return false; } })).map(([id]) => id); return { toplam: o.maddeler.length, kapsanan: kap.length, oran: Math.round((kap.length / o.maddeler.length) * 1000) / 1000, eksik: o.maddeler.map(([id]) => id).filter((id) => !kap.includes(id)) }; })() : null;
   const cz = istemci ? cagriOzeti(istemci) : null;
   return {
     mod, hafizaAcik, model: cz?.model ?? null,
@@ -122,6 +124,7 @@ export async function hibritDeney(o) {
     senaryo: { kural: kuralSenaryolari.length, ai: aiSenaryolari.length, toplam: senaryolar.length },
     ai: aiIst,
     kapsam: { oran: hucreKapsam.oran, kapsanan: hucreKapsam.kapsanan, toplamHucre: hucreKapsam.toplamHucre },
+    maddeKapsami,
     ham: { hata: sonuclar.filter((x) => x.sonuc === "hata").length, belirsiz: sonuclar.filter((x) => x.sonuc === "belirsiz").length, gecti: sonuclar.filter((x) => x.sonuc === "gecti").length },
     benzersizBulgu: birlesik.filter((x) => x.sonuc === "hata").length,
     belirsizBulgu: birlesik.filter((x) => x.sonuc === "belirsiz").length,
