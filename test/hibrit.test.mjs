@@ -41,3 +41,44 @@ test("şema varsayımı yalnız girdi onu kullanıyorsa belirsiz yapar", () => {
   assert.equal(degerlendir(k, { ozel: true }, { ok: true, gozlenen: 2 }).sonuc, "belirsiz");
   assert.equal(degerlendir(k, {}, { ok: true, gozlenen: 2 }).sonuc, "hata");
 });
+
+test("yerel model modu: çağrı kaydı tutulur, geçersiz öneri reddedilir; model yoksa fixture ayrı modda", async () => {
+  const http = await import("node:http");
+  const sunucu = http.createServer((req, res) => {
+    let g = ""; req.on("data", (c) => (g += c)); req.on("end", () => {
+      res.setHeader("content-type", "application/json");
+      if (req.url === "/v1/models") return res.end(JSON.stringify({ data: [{ id: "sahte-yerel-model" }] }));
+      const icerik = 'İşte öneriler: [{"islem":"indirim","ad":"eşik","girdi":{"tutar":100}},{"islem":"kargo"}]';
+      res.end(JSON.stringify({ choices: [{ message: { content: icerik } }], usage: { prompt_tokens: 12, completion_tokens: 30 } }));
+    });
+  });
+  await new Promise((r) => sunucu.listen(0, "127.0.0.1", r));
+  const port = sunucu.address().port;
+  try {
+    const cikti = mkdtempSync(tmpdir() + "/hibrit-model-");
+    const r = await calistir({ kurallarYolu: "test/hibrit/ornek-kurallar.mjs", istemYolu: "test/hibrit/ornek-istem.mjs", modelUrl: `http://127.0.0.1:${port}/v1`, senaryoYolu: "test/hibrit/senaryolar.json", cikti, adaptorYolu: "test/hibrit/ornek-uygulama.mjs" });
+    assert.equal(r.mod, "canli-yerel-model");
+    assert.equal(r.asamalar.oneri.model, "sahte-yerel-model");
+    assert.equal(r.asamalar.oneri.cagri, 1);
+    assert.equal(r.asamalar.oneri.gecerli, 1);
+    assert.equal(r.bulgular.length, 1);
+    assert.equal(r.bulgular[0].sonuc, "hata");
+    assert.equal(r.bulgular[0].kanit.islem, "indirim");
+  } finally { sunucu.close(); }
+  const cikti2 = mkdtempSync(tmpdir() + "/hibrit-yok-");
+  const r2 = await calistir({ kurallarYolu: "test/hibrit/ornek-kurallar.mjs", istemYolu: "test/hibrit/ornek-istem.mjs", modelUrl: `http://127.0.0.1:${port}/v1`, senaryoYolu: "test/hibrit/senaryolar.json", cikti: cikti2, adaptorYolu: "test/hibrit/ornek-uygulama.mjs" });
+  assert.equal(r2.mod, "fixture");
+  assert.equal(r2.asamalar.oneri.canliAI, false);
+  assert.ok(r2.asamalar.oneri.modelCalismadi);
+});
+
+test("dış model adresi reddedilir", async () => {
+  const { modelBaglan } = await import("../src/hibrit/model.mjs");
+  await assert.rejects(() => modelBaglan("https://api.example.com/v1"), /Yalnız yerel/);
+});
+
+test("tekrarlar birleşir", async () => {
+  const { birlestir } = await import("../src/hibrit/karsilastir.mjs");
+  const b = birlestir([{ no: 1, sonuc: "hata", islem: "a", kuralKaynagi: "k" }, { no: 2, sonuc: "hata", islem: "a", kuralKaynagi: "k" }, { no: 3, sonuc: "gecti", islem: "a" }]);
+  assert.equal(b.length, 1); assert.equal(b[0].tekrarSayisi, 2);
+});

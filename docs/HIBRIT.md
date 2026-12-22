@@ -6,11 +6,26 @@ Beş arayüz botu (`cli.mjs`, `src/motor.mjs`) olduğu gibi duruyor; bu katman o
 
 | Aşama | Ne yapar | Karar verir mi? |
 |---|---|---|
-| Öneri | Sözleşmeyi okuyup yapılandırılmış girdi ve sınır senaryoları önerir. Bir AI ya da önceden yazılmış çevrimdışı fixture olabilir. Dosyada `canliAI: false` ise canlı AI çalışmamıştır. | Hayır |
+| Öneri | Sözleşmeyi okuyup hipotez, yapılandırılmış girdi ve sınır senaryoları önerir. Koşu sırasında yerel bir model (`src/hibrit/model.mjs`, OpenAI uyumlu loopback sunucu: llama.cpp, Ollama) çağrılır. Model yoksa önceden yazılmış fixture kullanılır ve rapor modu `fixture` olur. | Hayır |
 | Motor | Uygulamanın gerçek çıktısını tarayıcıdan yakalar (`src/hibrit/tarayici-yakala.mjs`). Yalnız hedefin kendi origin'ine gider; başka her istek ve WebSocket engellenir, servis çalışanları kapalıdır. | Hayır |
 | Kural | Bağımsız, denetlenebilir referans kurallar beklenen sonucu üretir ve karşılaştırır (`src/hibrit/karsilastir.mjs`). | Evet |
 
 Her bulgu şunları taşır: `kuralKaynagi` (sözleşme cümlesi), `girdi`, `beklenen`, `gozlenen`, `kanit` (seçilen işlem kodu, sonuç metni, ekran görüntüsü).
+
+## Yerel model (koşu sırasında AI)
+
+- Yalnız `127.0.0.1`/`localhost` adresine bağlanır; ücretli API, hesap ya da anahtar yoktur.
+- Her çağrı `model-cagrilari.json`'a yazılır: model adı, süre, token sayıları, ham çıktı, önerilen/geçerli/reddedilen senaryo.
+- Model önerisi şema doğrulamasından geçmeyen senaryoyu reddeder; geçen senaryolar kural katmanında değerlendirilir.
+- Rapor: `mod` (`canli-yerel-model` ya da `fixture`), `toplamSureMs`, aşama süreleri (öneri/motor/kural), `birlesikBulgular` (aynı kural ihlalinin tekrarları tek bulguda, tekrar üretim girdileriyle).
+
+Örnek sunucu (8 GB RAM için ~1-2 B parametreli Q4 GGUF modeli yeterli):
+
+```bash
+pip install "llama-cpp-python[server]"
+python -m llama_cpp.server --model model.gguf --host 127.0.0.1 --port 8081 --n_ctx 8192
+node src/hibrit/calistir.mjs --kurallar k.mjs --istem istem.mjs --model-url http://127.0.0.1:8081/v1 --adaptor adaptor.mjs --senaryolar fixture.json --cikti rapor
+```
 
 ## Sonuçlar
 

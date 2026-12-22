@@ -36,6 +36,8 @@ export function degerlendir(kural, girdi, yakalama) {
   const g = kural.donustur ? kural.donustur(yakalama.gozlenen) : yakalama.gozlenen;
   const esit = (b) => (kural.karsilastir ? kural.karsilastir(g, b) : kismiEsit(g, b, { sirasiz: kural.sirasiz }));
   const ortak = { ...temel, gozlenen: yakalama.gozlenen, kanit: yakalama.kanit };
+  // altKural: aynı kural kaynağındaki farklı ihlalleri birleştirmede ayırmak için (ör. hangi geçiş bozuk).
+  if (typeof kural.altKural === "function") { try { ortak.altKural = kural.altKural(girdi, g); } catch {} }
   if (belirsizMi(beklenen)) {
     if (esit(beklenen.birincil)) return { ...ortak, sonuc: "gecti", beklenen: beklenen.birincil, not: "birincil yorumla eşleşti" };
     if (esit(beklenen.alternatif)) return { ...ortak, sonuc: "belirsiz", beklenen, neden: "Yalnız alternatif yorumla eşleşti: " + beklenen.neden };
@@ -50,4 +52,17 @@ export function degerlendir(kural, girdi, yakalama) {
 export function ozet(bulgular) {
   const say = (s) => bulgular.filter((b) => b.sonuc === s).length;
   return { toplam: bulgular.length, hata: say("hata"), belirsiz: say("belirsiz"), gecti: say("gecti") };
+}
+
+// Aynı işlem ve aynı kural kaynağından gelen hata/belirsiz bulguları tek bulguda birleştirir.
+// Temsilci ilk bulgudur; diğer girdiler "tekrarlar" altında tekrar üretim kanıtı olarak kalır.
+export function birlestir(bulgular) {
+  const gruplar = new Map(), sira = [];
+  for (const b of bulgular) {
+    if (b.sonuc === "gecti") continue;
+    const k = [b.sonuc, b.islem, b.kuralKaynagi || "", b.altKural || ""].join("\u0000");
+    if (!gruplar.has(k)) { gruplar.set(k, { ...b, tekrarSayisi: 1, tekrarlar: [] }); sira.push(k); }
+    else { const g = gruplar.get(k); g.tekrarSayisi++; g.tekrarlar.push({ no: b.no, senaryo: b.senaryo, girdi: b.girdi, beklenen: b.beklenen, gozlenen: b.gozlenen }); }
+  }
+  return sira.map((k) => gruplar.get(k));
 }

@@ -6,23 +6,46 @@
 // Kullanım:
 //  node src/hibrit/calistir.mjs --kurallar k.mjs --senaryolar s.json --cikti dir --hedef http://127.0.0.1:8080/ [--secici secici.json]
 //  node src/hibrit/calistir.mjs --kurallar k.mjs --senaryolar s.json --cikti dir --adaptor adaptor.mjs   (tarayıcısız ön sonuç)
+//  Yerel model önerisi: --istem istem.mjs [--model-url http://127.0.0.1:8081/v1]  (istem.mjs: istemler(), dogrula(s))
+//  --senaryolar ile birlikte verilirse fixture yalnız model çalışmazsa kullanılır ve rapor modu "fixture" olur.
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { degerlendir, ozet } from "./karsilastir.mjs";
+import { degerlendir, ozet, birlestir } from "./karsilastir.mjs";
+import { modelBaglan, senaryoOner, cagriOzeti } from "./model.mjs";
 
 const arg = (ad) => { const i = process.argv.indexOf("--" + ad); return i > 0 ? process.argv[i + 1] : undefined; };
 const sure = (t0) => Math.round(performance.now() - t0);
 
-export async function calistir({ kurallarYolu, senaryoYolu, cikti, hedef, seciciYolu, adaptorYolu }) {
+export async function calistir({ kurallarYolu, senaryoYolu, cikti, hedef, seciciYolu, adaptorYolu, istemYolu, modelUrl }) {
   mkdirSync(cikti, { recursive: true });
   const asama = { oneri: {}, motor: {}, kural: {} };
+  const tBas = performance.now();
 
-  // 1) Öneri
+  // 1) Öneri: önce yerel model; olmazsa (ve verilmişse) fixture. Mod raporda ayrı yazılır.
   let t = performance.now();
-  const fixture = JSON.parse(readFileSync(senaryoYolu, "utf8"));
-  const senaryolar = fixture.senaryolar;
-  asama.oneri = { kaynak: fixture.etiket || "etiketsiz senaryo dosyası", canliAI: fixture.canliAI === true, senaryo: senaryolar.length, sureMs: sure(t) };
+  let senaryolar = [], istemci = null, modelHatasi = null;
+  if (istemYolu) {
+    const ist = await import(pathToFileURL(resolve(istemYolu)).href);
+    try {
+      istemci = await modelBaglan(modelUrl || "http://127.0.0.1:8081/v1");
+      for (const istem of ist.istemler()) {
+        const gelen = await senaryoOner(istemci, istem, ist.dogrula);
+        const cagriNo = istemci.cagrilar.length;
+        for (const [i, s] of gelen.entries()) senaryolar.push({ ...s, ad: s.ad || `model-${cagriNo}-${i + 1}`, kaynak: "model", cagriNo });
+      }
+      if (!senaryolar.length) modelHatasi = "model geçerli senaryo üretmedi";
+    } catch (e) { modelHatasi = e.message; }
+  }
+  if (senaryolar.length) {
+    asama.oneri = { mod: "canli-yerel-model", canliAI: true, ...cagriOzeti(istemci), senaryo: senaryolar.length, sureMs: sure(t) };
+    writeFileSync(`${cikti}/model-cagrilari.json`, JSON.stringify(istemci.cagrilar, null, 2));
+  } else if (senaryoYolu) {
+    const fixture = JSON.parse(readFileSync(senaryoYolu, "utf8"));
+    senaryolar = fixture.senaryolar.map((s) => ({ ...s, kaynak: "fixture" }));
+    asama.oneri = { mod: "fixture", canliAI: false, kaynak: fixture.etiket || "etiketsiz senaryo dosyası", modelCalismadi: istemYolu ? modelHatasi : "istenmedi", senaryo: senaryolar.length, sureMs: sure(t) };
+    if (istemci) writeFileSync(`${cikti}/model-cagrilari.json`, JSON.stringify(istemci.cagrilar, null, 2));
+  } else throw new Error("Senaryo yok: model çalışmadı (" + modelHatasi + ") ve fixture verilmedi");
 
   const { KURALLAR } = await import(pathToFileURL(resolve(kurallarYolu)).href);
 
@@ -60,12 +83,17 @@ export async function calistir({ kurallarYolu, senaryoYolu, cikti, hedef, secici
     return { ...temel, ...degerlendir(kural, s.girdi, yakalamalar[i]) };
   });
   asama.kural = { ...ozet(bulgular), sureMs: sure(t) };
+  const birlesik = birlestir(bulgular);
+  asama.kural.birlesikBulgu = birlesik.length;
 
   const rapor = {
     tur: "hibrit kör iş mantığı testi",
     zaman: new Date().toISOString(),
+    mod: asama.oneri.mod,
+    toplamSureMs: sure(tBas),
     asamalar: asama,
     not: "Doğru/yanlış kararını yalnız kural katmanı verir. Öneri katmanı karar vermez. 'belirsiz' bulgular hata sayılmamalıdır.",
+    birlesikBulgular: birlesik,
     bulgular
   };
   writeFileSync(`${cikti}/girdiler.json`, JSON.stringify({ etiket: asama.oneri.kaynak, senaryolar }, null, 2));
@@ -74,6 +102,6 @@ export async function calistir({ kurallarYolu, senaryoYolu, cikti, hedef, secici
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const r = await calistir({ kurallarYolu: arg("kurallar"), senaryoYolu: arg("senaryolar"), cikti: arg("cikti") || "hibrit-cikti", hedef: arg("hedef"), seciciYolu: arg("secici"), adaptorYolu: arg("adaptor") });
+  const r = await calistir({ kurallarYolu: arg("kurallar"), senaryoYolu: arg("senaryolar"), cikti: arg("cikti") || "hibrit-cikti", hedef: arg("hedef"), seciciYolu: arg("secici"), adaptorYolu: arg("adaptor"), istemYolu: arg("istem"), modelUrl: arg("model-url") });
   console.log(JSON.stringify(r.asamalar, null, 2));
 }
