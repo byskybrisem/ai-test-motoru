@@ -14,7 +14,11 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - name: Tarama kum havuzu için kullanıcı ad alanını aç (Ubuntu 24.04 AppArmor kısıtı)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - run: npm test
+        env:
+          TARAMA_KUM_ZORUNLU: "1"
       - name: Bilerek hatalı demo uygulamayı test et
         run: |
           npx --yes http-server@14 demo -p 8080 -s &
