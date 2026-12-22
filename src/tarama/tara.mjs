@@ -70,7 +70,8 @@ async function anlamAdaylari(kok, k, calisir, o, asama) {
   const parcalar = belgeParcalari(kok, k.belgeler);
   const dilimler = calisir.map(({ fn }, i) => ({ i, fn, d: dilimKur(kok, fn, { parcalar, testler: k.testler }) })).filter((x) => x.d.kaynaklar.length && x.d.puan >= 3);
   // Çağrı listesi: her fonksiyonun en güçlü kural cümleleri; fonksiyonlar arasında sırayla (adil), en fazla anlamCagri
-  const listeler = dilimler.map((x) => ({ ...x, cumleler: kuralCumleleri(x.d, x.fn, 3) })).filter((x) => x.cumleler.length).sort((a, b) => b.cumleler[0].puan - a.cumleler[0].puan || a.i - b.i);
+  const tumAdlar = calisir.map((x) => x.fn.ad);
+  const listeler = dilimler.map((x) => ({ ...x, cumleler: kuralCumleleri(x.d, x.fn, 3, tumAdlar) })).filter((x) => x.cumleler.length).sort((a, b) => b.cumleler[0].puan - a.cumleler[0].puan || a.i - b.i);
   const isler = []; for (let tur = 0; tur < 3; tur++) for (const x of listeler) if (x.cumleler[tur]) isler.push({ ...x, cumle: x.cumleler[tur] });
   const secilen = isler.slice(0, Math.max(0, o.anlamCagri ?? 40));
   const onbellek = o.onbellek || join(homedir(), ".cache", "ai-test-motoru", "anlam");

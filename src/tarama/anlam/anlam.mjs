@@ -25,7 +25,7 @@ const HER = { anyOf: [{ type: "number" }, { type: "string" }, { type: "boolean" 
 const TIP = { sayi: { type: "number" }, string: { type: "string" }, tarih: { type: "string" }, boolean: { type: "boolean" }, dizi: { type: "array" }, nesne: { type: "object" } };
 // Parametre tipi yalnız kanıt varsa daraltılır (JSDoc/TS, belge, kod kullanımı); tahminse her JSON değeri serbest
 export function paramSemasi(fn, s) {
-  return Object.fromEntries(fn.params.map((p, i) => { const ad = p.ad ?? `arg${i}`; const t = s?.params?.[ad]; return [ad, t && !["varsayim", "ad"].includes(t.kanit) && TIP[t.tur] ? TIP[t.tur] : p.desen ? { type: "object" } : HER]; }));
+  return Object.fromEntries(fn.params.map((p, i) => { const ad = p.ad ?? `arg${i}`; const t = s?.params?.[ad]; return [ad, t && !["varsayim", "ad"].includes(t.kanit) && TIP[t.tur] ? TIP[t.tur] : p.desen || fn.parametreAlanlari?.[ad]?.length ? { type: "object" } : HER]; }));
 }
 export function semaKur(fn, kardesler, s) {
   const ad = fn.params.map((p, i) => p.ad ?? `arg${i}`);
@@ -56,7 +56,7 @@ const yerTutucu = (v) => (v && typeof v === "object" && !Array.isArray(v) && Obj
 
 // Kural cümleleri: dilimden fonksiyonla ilgili, kural taşıyan cümleleri seçer (motor seçer; model alıntı uyduramaz)
 const KURAL = /\b(at most|at least|no more|more than|less than|fewer|under|over|or more|or over|or less|up to|until|before|after|only|never|always|must|cannot|can't|may not|not allowed|each|every|per|free|half|percent|%|refus\w*|reject\w*|error|starts?|moves?|becomes?|final|returns?|empty|zero|limit\w*|maximum|minimum|exceed\w*|rounded|round\w*|followed by|same format|unless|otherwise|if|when)\b/i;
-export function kuralCumleleri(dilim, fn, enFazla = 3) {
+export function kuralCumleleri(dilim, fn, enFazla = 3, digerAdlar = []) {
   const ad = fn.params.map((p, i) => p.ad ?? `arg${i}`);
   const kok3 = (w) => w.toLowerCase().replace(/(ings?|ed|es|s)$/, "");
   const sozcuk = [...String(fn.ad).replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[\s_]+/), ...ad.flatMap((p) => String(p).replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[\s_]+/))].filter((w) => w && w.length >= 4).map(kok3);
@@ -69,7 +69,8 @@ export function kuralCumleleri(dilim, fn, enFazla = 3) {
     const paragrafAdli = normal(duz).includes(fn.ad.toLowerCase());
     for (const c of cumleler) {
       const q = normal(c);
-      const adli = q.includes(fn.ad.toLowerCase()), soz = sozcuk.filter((w) => q.includes(w)).length;
+      const adli = new RegExp(`\\b${fn.ad.toLowerCase()}\\b`).test(q), soz = sozcuk.filter((w) => q.includes(w)).length;
+      if (!adli && digerAdlar.some((d) => d !== fn.ad && new RegExp(`\\b${d.toLowerCase()}\\b`).test(q))) continue;
       const kural = KURAL.test(c) || /%|\d|\b(off|discount\w*|costs?|pays?|fee|fees|charged?|price|free|late|early|days?|minutes?|hours?|percent|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|half|fourteen)\b/i.test(c);
       if (!kural) continue;
       const puan = (adli ? 6 : 0) + soz * 2 + (k.tur === "yorum" ? 5 : 0) + (paragrafAdli ? 3 : 0) + (/\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|half|fourteen)\b/i.test(c) ? 1 : 0);
@@ -150,6 +151,8 @@ export function adaylariDenetle(kok, fn, dilim, kardesler, ham, sabitCumle = nul
     const duzeltme = [];
     for (const p of ad) { const v = t.input[p]; if (v && typeof v === "object" && !Array.isArray(v) && Object.prototype.hasOwnProperty.call(v, "value") && Object.keys(v).every((k) => ["value", "check", "type", "unit"].includes(k))) { t.input[p] = v.value; duzeltme.push(p); } }
     if (duzeltme.length) sayac.duzeltilen = (sayac.duzeltilen || 0) + 1;
+    const nesneParam = ad.filter((p, i) => fn.params[i]?.desen || fn.parametreAlanlari?.[p]?.length);
+    if (nesneParam.some((p) => { const v = t.input[p]; return !(v && typeof v === "object") ; })) { red("alan kullanılan parametreye nesne olmayan girdi", "gecersizGirdi"); continue; }
     const oncesi = Array.isArray(t.before) ? t.before.slice(0, 3) : [];
     if (oncesi.some((b) => !kardesler.includes(b?.call) || !b.input || typeof b.input !== "object")) { red("geçersiz önceki adım", "gecersizGirdi"); continue; }
     const kaynakMetni = a.kaynak.metin; const q = normal(t.quote);
@@ -163,9 +166,13 @@ export function adaylariDenetle(kok, fn, dilim, kardesler, ham, sabitCumle = nul
     const hesapMetni = (m) => /^\s*[-+]?\d[\d\s.:\/-]*\s*$/.test(String(m)) || /^\d{4}-\d{2}-\d{2}/.test(String(m));
     const metinDis = sab.metin.filter((m) => m && !hesapMetni(m) && !normal(kaynakMetni).includes(normal(m)) && !gd.metin.has(String(m).toLowerCase()) && !normal(t.quote).includes(normal(m)));
     if (metinDis.length) desteksiz = "beklenen metin belgede/girdide yok: " + metinDis.slice(0, 3).join(", ");
-    const sm = sayilarMetinde(normal(kaynakMetni));
-    const sayiDis = sab.sayi.filter((n) => ![0, 1, -1].includes(n) && !sm.has(n) && !gd.sayi.has(n));
-    if (sayiDis.length) destek.push("hesaplanmış sayı (belgede birebir yok): " + sayiDis.slice(0, 3).join(", "));
+    const sm = sayilarMetinde(normal(t.quote));
+    for (const n of [...sm]) { sm.add(n / 100); sm.add(1 - n / 100); sm.add(100 - n); sm.add(1 + n / 100); }
+    if (/\bhalf\b/i.test(t.quote)) { sm.add(0.5); sm.add(2); } if (/\b(double|twice)\b/i.test(t.quote)) sm.add(2);
+    const yakin = (n) => [...sm].some((m) => Math.abs(m - n) < 1e-9) || [...gd.sayi].some((m) => Math.abs(m - n) < 1e-9);
+    const sayiDis = sab.sayi.filter((n) => ![0, 1, -1].includes(n) && !yakin(n));
+    if (sayiDis.length && t.expect.kind === "check") desteksiz = desteksiz || "koşuldaki sabit kuralda geçmiyor: " + sayiDis.slice(0, 3).join(", ");
+    else if (sayiDis.length) destek.push("hesaplanmış sayı (kuralda birebir yok): " + sayiDis.slice(0, 3).join(", "));
     if (t.expect.kind === "throws" && !OLUMSUZ.test(q)) desteksiz = "alıntı bir yasak/hata durumu söylemiyor";
     // İlgi: alıntı fonksiyonun adını, ad sözcüğünü ya da parametre sözcüğünü içermeli; yoksa yorum/test satırından gelmeli
     const kok3 = (w) => w.toLowerCase().replace(/(ings?|ed|es|s)$/, "");
@@ -211,7 +218,10 @@ export function adayDenetle(aday, r) {
   if (b.tur === "throws") return r.firlatti ? { karar: "gecti", gozlenen } : { karar: "hata", gozlenen, beklenen: "hata fırlatmalı" };
   if (b.tur === "returns") return r.firlatti ? { karar: "hata", gozlenen, beklenen: "hata fırlatmamalı" } : { karar: "gecti", gozlenen };
   if (r.firlatti) return { karar: "hata", gozlenen, beklenen: b.tur === "value" ? b.deger : b.kosul };
-  if (b.tur === "value") return esit(r.donus, b.deger) ? { karar: "gecti", gozlenen } : { karar: "hata", gozlenen, beklenen: b.deger };
+  const skaler = (v) => v === null || ["string", "number", "boolean"].includes(typeof v);
+  const icinde = (o, v) => o && typeof o === "object" && Object.values(o).some((x) => esit(x, v) || icinde(x, v));
+  if (b.tur === "value") { if (esit(r.donus, b.deger)) return { karar: "gecti", gozlenen }; if (skaler(b.deger) && r.donus && typeof r.donus === "object") return { karar: "belirsiz", neden: icinde(r.donus, b.deger) ? "beklenen değer sonucun bir alanında var (biçim farkı)" : "beklenen skaler, sonuç nesne (biçim farkı)", gozlenen }; return { karar: "hata", gozlenen, beklenen: b.deger }; }
+  if (b.tur === "check" && r.donus && typeof r.donus === "object" && /^\s*sonuc\s*(==|!=)\s*(["'][^"']*["']|-?[\d.]+|true|false|null)\s*$/.test(b.kosul || "")) return { karar: "belirsiz", neden: "koşul tüm sonucu skalerle karşılaştırıyor, sonuç nesne (biçim farkı)", gozlenen };
   try {
     const ortam = { ...Object.fromEntries(Object.entries(aday.girdi).map(([k, v]) => [k, v && typeof v === "object" && Number.isInteger(v.__onceki) ? r.onceki?.[v.__onceki] : v])), sonuc: r.donus, onceki: r.onceki || [] };
     return yorumla(aday.kosulAst, ortam) ? { karar: "gecti", gozlenen } : { karar: "hata", gozlenen, beklenen: b.kosul };

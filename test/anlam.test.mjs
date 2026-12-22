@@ -121,3 +121,17 @@ test("model ulaşılamazsa anlam katmanı bulgu üretmez, tarama sürer (sahte b
   assert.equal(a.kanitli, 0);
   assert.equal(r.rapor.sonuc.bulgular.filter((b) => b.kaynakTuru === "anlam").length, 0);
 });
+
+test("yanlış alarm korumaları: biçim farkı belirsiz, kuralda olmayan sabit desteksiz, başka fonksiyonun cümlesi seçilmez", () => {
+  const aday = (b) => ({ girdi: { task: { status: "x" } }, oncesi: [], beklenti: b, kosulAst: b.tur === "check" ? ayristir(b.kosul, ["task"]) : null });
+  assert.equal(adayDenetle(aday({ tur: "check", kosul: "sonuc == 'done'" }), { donus: { status: "done" } }).karar, "belirsiz");
+  assert.equal(adayDenetle(aday({ tur: "value", deger: "done" }), { donus: { status: "done" } }).karar, "belirsiz");
+  const d = proje(); const dl = dilimKur(d, FN, { parcalar: belgeParcalari(d, ["README.md"]), testler: [] });
+  const cumle = kuralCumleleri(dl, FN, 3).find((x) => x.cumle.startsWith("Members"));
+  const r = adaylariDenetle(d, FN, dl, [], JSON.stringify({ tests: [{ input: { price: 80 }, expect: { kind: "check", check: "sonuc == price * 2" }, certain: true }] }), cumle);
+  assert.match(r.adaylar[0].desteksiz, /sabit/);
+  const r2 = adaylariDenetle(d, FN, dl, [], JSON.stringify({ tests: [{ input: { price: 80 }, expect: { kind: "check", check: "sonuc == price * 0.95" }, certain: true }] }), cumle);
+  assert.equal(r2.adaylar[0].desteksiz, null);
+  const dl2 = dilimKur(d, FN2, { parcalar: belgeParcalari(d, ["README.md"]), testler: [] });
+  assert.ok(!kuralCumleleri(dl2, FN2, 5, ["memberPrice", "editOrder"]).some((x) => x.cumle.includes("`memberPrice`")));
+});
