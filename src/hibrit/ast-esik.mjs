@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 function tsYukle() {
-  for (const yer of [process.cwd() + "/", "/opt/node-tools/"]) { try { return createRequire(yer)("typescript"); } catch {} }
+  for (const yer of [import.meta.url, process.cwd() + "/", "/opt/node-tools/"]) { try { return createRequire(yer)("typescript"); } catch {} }
   return null;
 }
 
@@ -52,4 +52,34 @@ export function astEsikleri(dosyalar) {
   }
   const gor = new Set();
   return out.filter((e) => { const k = e.dosya + e.deger; if (gor.has(k)) return false; gor.add(k); return true; });
+}
+
+// Koşul ve veri akışı ipuçları: karşılaştırmalardaki metin sabitleri, switch/case değerleri, null/undefined
+// korumaları ve iki değişken arasındaki ilişkiler (a < b). Kodun doğru olduğunu varsaymaz.
+export function astKosullar(dosyalar) {
+  const ts = tsYukle();
+  const out = { stringler: [], iliskiler: [], nullKorumasi: 0, kosul: 0, kullanilabilir: !!ts };
+  if (!ts) return out;
+  for (const dosya of dosyalar) {
+    let kaynak; try { kaynak = readFileSync(dosya, "utf8"); } catch { continue; }
+    if (dosya.endsWith(".py")) continue;
+    const sf = ts.createSourceFile(dosya, kaynak, ts.ScriptTarget.Latest, true);
+    const satir = (n) => sf.getLineAndCharacterOfPosition(n.getStart()).line + 1;
+    const gez = (n) => {
+      if (ts.isIfStatement(n) || ts.isConditionalExpression(n)) out.kosul++;
+      if (ts.isBinaryExpression(n) && KARSI.has(n.operatorToken.getText())) {
+        const op = n.operatorToken.getText();
+        for (const [yan, karsi] of [[n.left, n.right], [n.right, n.left]]) {
+          if (ts.isStringLiteral(yan)) out.stringler.push({ dosya, deger: yan.text, karsi: karsi.getText().slice(0, 60), satir: satir(n) });
+          if (yan.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(yan) && yan.text === "undefined")) out.nullKorumasi++;
+        }
+        const id = (x) => ts.isIdentifier(x) || ts.isPropertyAccessExpression(x);
+        if (["<", "<=", ">", ">="].includes(op) && id(n.left) && id(n.right)) out.iliskiler.push({ dosya, sol: n.left.getText(), op, sag: n.right.getText(), satir: satir(n) });
+      }
+      if (ts.isCaseClause(n) && ts.isStringLiteral(n.expression)) out.stringler.push({ dosya, deger: n.expression.text, karsi: "case", satir: satir(n) });
+      ts.forEachChild(n, gez);
+    };
+    gez(sf);
+  }
+  return out;
 }

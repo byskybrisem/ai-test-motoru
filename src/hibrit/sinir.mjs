@@ -163,6 +163,9 @@ export function kapsam(senaryolar, tumHucreler) {
 }
 export const tumHucreleriCikar = (spec, opts) => [...new Set(sinirTestleriUret(spec, opts).map((s) => s.hucre))];
 
+// Toplam bekleme sınırı: şartname vermezse en büyük zaman eşiğinin 3 katı (en az 25 saat).
+export const beklemeSiniri = (dm) => dm.enFazlaBeklemeSn || Math.max(90000, 3 * Math.max(0, ...(dm.zamanEsikleri || []).map((e) => Math.ceil(e.esikMs / 1000))));
+
 // Şartnameden genel şema doğrulayıcı: AI önerilerini ve elle yazılmış senaryoları aynı kurallarla süzer.
 export function specDogrulayici(spec) {
   const ISO = (x) => typeof x === "string" && !Number.isNaN(Date.parse(x));
@@ -182,7 +185,7 @@ export function specDogrulayici(spec) {
         else if (a.bekle_sn != null || a.bekle_dk != null) { const v = (+a.bekle_sn || 0) + (+a.bekle_dk || 0) * 60; if (!(v >= 0) || !Number.isFinite(v)) return "geçersiz bekleme"; top += v; }
         else if (a.durum === true && k.length === 1) {} else return "tanımsız adım";
       }
-      if (top > (dm.enFazlaBeklemeSn || 90000)) return "toplam bekleme çok uzun";
+      if (top > beklemeSiniri(dm)) return "toplam bekleme çok uzun";
       if (!g.adimlar.some((a) => a.durum)) return "durum ölçümü yok";
       return null;
     }
@@ -216,8 +219,8 @@ export function specJsonSema(spec, islem, adet = 4) {
     const dm = t.durumMakinesi;
     girdi = { type: "object", properties: { adimlar: { type: "array", minItems: 2, maxItems: dm.enFazlaAdim || 14, items: { anyOf: [
       { type: "object", properties: { olay: { enum: dm.olaylar.map((o) => o.olay) } }, required: ["olay"], additionalProperties: false },
-      { type: "object", properties: { bekle_sn: { type: "integer", minimum: 0, maximum: dm.enFazlaBeklemeSn || 90000 } }, required: ["bekle_sn"], additionalProperties: false },
-      { type: "object", properties: { bekle_dk: { type: "integer", minimum: 0, maximum: Math.floor((dm.enFazlaBeklemeSn || 90000) / 60) } }, required: ["bekle_dk"], additionalProperties: false },
+      { type: "object", properties: { bekle_sn: { type: "integer", minimum: 0, maximum: beklemeSiniri(dm) } }, required: ["bekle_sn"], additionalProperties: false },
+      { type: "object", properties: { bekle_dk: { type: "integer", minimum: 0, maximum: Math.floor(beklemeSiniri(dm) / 60) } }, required: ["bekle_dk"], additionalProperties: false },
       { type: "object", properties: { durum: { enum: [true] } }, required: ["durum"], additionalProperties: false }
     ] } } }, required: ["adimlar"], additionalProperties: false };
   } else {
