@@ -79,3 +79,14 @@ CI, bilerek iki hatalı kendi sentetik sayfamızda (`test/hibrit/sayfa/`) taray�
 Ölçüm çıktısı (her mod için): süreler (AST, üretim, AI, yürütme+kural, doğrulama, toplam), token, tepe RAM (koşucu ve model sunucusu), senaryo sayıları, AI kabul/şema reddi/tekrar, hücre kapsamı, madde kapsamı (proje tanımlı), benzersiz bulgu, belirsiz, yanlış pozitif.
 
 Sentetik kıyas (`test/hibrit/sentetik`): uydurma kiosk uygulaması, 12 enjekte hata ve temiz eş. Hataları ve kuralları aynı kişi yazdığı için bu ölçüm iyimserdir; gerçek kanıt kör veridir.
+
+## v3 (deney3.mjs)
+Aynı senaryo bütçesiyle `kural`, `ai`, `hibrit` ve AI'sız kontrol `mut` modları.
+- `kapsam-v8.mjs`: V8 hassas kapsamıyla blok (dal) kapsamı; her senaryonun yeni blok sayısı kaydedilir.
+- `dizi.mjs`: bağımsız oracle'ın öngördüğü duruma göre iki adımlı geçiş + geçiş sonrası eşik, sayaç sıfırlama dizileri.
+- `mutasyon.mjs`: deterministik, şartnameye duyarlı mutasyon; yeni blok ya da yeni belirti getiren girdiler korpusa girer.
+- `kucult.mjs`: aynı belirtiyi koruyan minimal karşı örnek ve değer taşımayan soyut yapı; aynı belirtide farklı minimal yapı = ayrı kök adayı (ayrı sayılmaz).
+- `oracle-denetim.mjs`: önkoşul, oracle iç tutarlılığı, metamorfik ilişki, süreç saat dilimi, temiz eş, sürüm, kaynak-şartname farkı. Kanıtı eksik bulgu `supheli` listesine gider, silinmez.
+- `ai-hedefli.mjs`: her çağrı tek işlem + tek kapsanmamış blok (kaynak parçasıyla), şema kısıtlı çıktı, ardından deterministik mutasyon; yeni blok/belirti AI kaynaklı mı ayrı ölçülür.
+- `hafiza.mjs`: yalnız `kanitli_hata` ve rol/ofset belirteçlerinden oluşan soyut yapı yazılır; `yapiOrnekle` başka şartnamede aynı rolleri bulursa senaryo üretir. Aynı koşudaki tekrarlar ayrı doğrulama sayılmaz.
+Sınırlar: zamanla ulaşılan durumlar (durumlar haritasında yolu olmayan) dizi üretiminde yok; GG.AA.YYYY dışındaki metin desenleri ve haftanın günü boyutu üretilmiyor; rol adları şartnamede yoksa hafıza transferi olmaz.
