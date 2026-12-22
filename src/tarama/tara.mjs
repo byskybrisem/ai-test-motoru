@@ -12,6 +12,10 @@ import { senaryolarUret, gecerli } from "./uret.mjs";
 import { denetle } from "./denetle.mjs";
 import { yetenek, sandikta, cagrilariYurut } from "./kum-havuzu.mjs";
 import { modelOner } from "./ai.mjs";
+import { homedir } from "node:os";
+import { belgeParcalari, dilimKur } from "./anlam/dilim.mjs";
+import { modelBaslat, sohbet } from "./anlam/model.mjs";
+import { kuralCumleleri, semaCumle, istemCumle, semaKur, istemKur, adaylariDenetle, gorevYap, adayDenetle, ikinciOkuma, SISTEM, normal } from "./anlam/anlam.mjs";
 import { yaz as ifadeYaz } from "./ifade.mjs";
 const sure = (t) => Date.now() - t;
 const JS = new Set([".js", ".mjs", ".cjs"]);
@@ -59,6 +63,79 @@ async function komutlariCalistir(kok, komutlar, dosyalar) {
   return sonuc;
 }
 
+
+// ---- Anlam katmanı: önce yerel model belge dilimini test edilebilir aday sözleşmeye çevirir, sonra motor doğrular ----
+async function anlamAdaylari(kok, k, calisir, o, asama) {
+  const t0 = Date.now();
+  const parcalar = belgeParcalari(kok, k.belgeler);
+  const dilimler = calisir.map(({ fn }, i) => ({ i, fn, d: dilimKur(kok, fn, { parcalar, testler: k.testler }) })).filter((x) => x.d.kaynaklar.length && x.d.puan >= 3);
+  // Çağrı listesi: her fonksiyonun en güçlü kural cümleleri; fonksiyonlar arasında sırayla (adil), en fazla anlamCagri
+  const listeler = dilimler.map((x) => ({ ...x, cumleler: kuralCumleleri(x.d, x.fn, 3) })).filter((x) => x.cumleler.length).sort((a, b) => b.cumleler[0].puan - a.cumleler[0].puan || a.i - b.i);
+  const isler = []; for (let tur = 0; tur < 3; tur++) for (const x of listeler) if (x.cumleler[tur]) isler.push({ ...x, cumle: x.cumleler[tur] });
+  const secilen = isler.slice(0, Math.max(0, o.anlamCagri ?? 40));
+  const onbellek = o.onbellek || join(homedir(), ".cache", "ai-test-motoru", "anlam");
+  let model = null, url = o.anlamUrl, etiket = "url:" + o.anlamUrl, modelBilgi = { kaynak: "url", url: o.anlamUrl };
+  if (o.anlamModel && secilen.length) { model = await modelBaslat({ dosya: o.anlamModel, python: o.llmPython || undefined }); url = model.url; etiket = model.kimlik.ad + ":" + model.kimlik.kimlik; modelBilgi = { kaynak: "gguf", ...model.kimlik, acilisMs: model.acilisMs }; }
+  else if (o.anlamModel) modelBilgi = { kaynak: "gguf", dosya: o.anlamModel, baslatilmadi: "kural cümlesi bulunamadı" };
+  const cagrilar = [], adaylar = [], reddedilen = []; const sayac = {};
+  for (const { i, fn, d, cumle } of secilen) {
+    const kardesler = calisir.filter((x) => x.fn.dosya === fn.dosya && x.fn.ad !== fn.ad).map((x) => x.fn.ad).slice(0, 12);
+    const istem = istemCumle(fn, cumle, kardesler, calisir[i].s);
+    const c = await sohbet({ url, sistem: SISTEM, istem, sema: semaCumle(fn, kardesler, calisir[i].s), maxToken: 450, tohum: o.tohum ?? 7, onbellek, modelEtiketi: etiket });
+    const r = c.hata ? { sayac: { cagriHatasi: 1 }, adaylar: [], reddedilen: [{ neden: "model çağrısı başarısız: " + c.hata }] } : adaylariDenetle(kok, fn, d, kardesler, c.ham, cumle);
+    for (const [a, b] of Object.entries(r.sayac)) sayac[a] = (sayac[a] || 0) + b;
+    cagrilar.push({ fonksiyon: fn.ad, dosya: fn.dosya, kuralCumlesi: cumle.cumle, cumleKaynagi: `${cumle.kaynak.dosya}:${cumle.kaynak.bas}-${cumle.kaynak.son} (${cumle.kaynak.tur})`, cumlePuani: cumle.puan, istem, ham: c.ham, bitis: c.bitis, token: c.token, sureMs: c.sureMs, onbellekten: c.onbellekten, hata: c.hata, sayac: r.sayac });
+    for (const a of r.adaylar) adaylar.push({ ...a, fi: i });
+    for (const x of r.reddedilen) reddedilen.push({ fonksiyon: fn.ad, ...x });
+  }
+  // Fonksiyonlar arası çelişki/tekrar: aynı fonksiyon+girdi için farklı cümlelerden gelen bağdaşmaz adaylar elenir
+  const gor = new Map(); const temiz = [];
+  for (const a of adaylar) { const k = JSON.stringify([a.fi, a.girdi, a.oncesi]); const o2 = gor.get(k); if (!o2) { gor.set(k, a); temiz.push(a); continue; } const bag = (x) => (x.beklenti.tur === "throws" ? "T" : "D"); if (bag(o2) !== bag(a) || (o2.beklenti.tur === "value" && a.beklenti.tur === "value" && JSON.stringify(o2.beklenti.deger) !== JSON.stringify(a.beklenti.deger))) { o2.celiskiliCumleler = true; sayac.celiskili = (sayac.celiskili || 0) + 1; reddedilen.push({ fonksiyon: a.fonksiyon, neden: "başka bir cümlenin adayıyla çelişiyor", aday: a }); } }
+  adaylar.length = 0; for (const a of temiz) { if (a.celiskiliCumleler) { reddedilen.push({ fonksiyon: a.fonksiyon, neden: "başka bir cümlenin adayıyla çelişiyor", aday: a }); continue; } adaylar.push(a); }
+  sayac.kabulSon = adaylar.length;
+  asama.anlamUretimMs = Date.now() - t0;
+  const gercek = cagrilar.filter((c) => !c.onbellekten && !c.hata);
+  return { adaylar, model, url, etiket, onbellek, rapor: { model: modelBilgi, modelGovdeGordu: false, dilimliFonksiyon: dilimler.length, secilenFonksiyon: secilen.length, toplamJs: calisir.length, cagri: cagrilar.length, gercekCagri: gercek.length, onbellekIsabet: cagrilar.filter((c) => c.onbellekten).length,
+    token: { istem: cagrilar.reduce((a, c) => a + (c.token?.istem || 0), 0), yanit: cagrilar.reduce((a, c) => a + (c.token?.yanit || 0), 0) }, modelSureMs: gercek.reduce((a, c) => a + c.sureMs, 0), sayac, kuralCumlesiOlanFonksiyon: listeler.length, sozlesmeKapsami: { kabulEdilenAdayliFonksiyon: new Set(adaylar.map((a) => a.fi)).size, toplamJs: calisir.length }, cagrilar, reddedilen: reddedilen.slice(0, 300) } };
+}
+
+async function anlamYurut(kok, calisir, anlam, kayitlar, bulgular, supheli, o, asama) {
+  const t0 = Date.now();
+  const kardesFn = (modul) => Object.fromEntries(calisir.filter((x) => x.fn.dosya === modul).map((x) => [x.fn.ad, x.fn]));
+  const gorevler = anlam.adaylar.map((a) => gorevYap(a, calisir[a.fi].fn, kardesFn(a.modul)));
+  const r1 = gorevler.length ? await cagrilariYurut(kok, gorevler) : { sonuc: [] };
+  const kararlar = anlam.adaylar.map((a, n) => adayDenetle(a, r1.sonuc?.[n]));
+  const say = { gecti: 0, hata: 0, belirsiz: 0 }; kararlar.forEach((x) => say[x.karar]++);
+  anlam.adaylar.forEach((a, n) => kayitlar.push({ no: kayitlar.length, fonksiyon: a.fonksiyon, modul: a.modul, kaynak: "anlam", kategori: "anlam:" + a.beklenti.tur, girdi: a.girdi, oncesi: a.oncesi, beklenen: a.beklenti, gozlenen: kararlar[n].gozlenen, karar: kararlar[n].karar, neden: kararlar[n].neden, belgeKaynagi: `${a.kaynak.dosya}:${a.kaynak.bas}-${a.kaynak.son}`, alinti: a.alinti, desteksiz: a.desteksiz }));
+  // Tekrar: uyuşmazlıklar iki kez daha, yeni kum havuzu süreçlerinde
+  const hatali = anlam.adaylar.map((a, n) => ({ a, n })).filter((x) => kararlar[x.n].karar === "hata");
+  const r2 = hatali.length ? await cagrilariYurut(kok, [...hatali, ...hatali].map((x) => gorevler[x.n])) : { sonuc: [] };
+  const ikinci = { cagri: 0, uyusan: 0, sureMs: 0, token: { istem: 0, yanit: 0 }, kayit: [] };
+  const gruplar = new Map();
+  for (const [j, { a, n }] of hatali.entries()) {
+    const tekrar = 1 + [r2.sonuc?.[j], r2.sonuc?.[j + hatali.length]].filter((r) => adayDenetle(a, r).karar === "hata").length;
+    let okuma = null;
+    if (tekrar === 3 && o.ikinciOkuma !== false && !a.desteksiz) {
+      okuma = await ikinciOkuma(a, { url: anlam.url, onbellek: anlam.onbellek, modelEtiketi: anlam.etiket });
+      ikinci.cagri++; if (!okuma.cagri.onbellekten) ikinci.sureMs += okuma.cagri.sureMs; ikinci.token.istem += okuma.cagri.token?.istem || 0; ikinci.token.yanit += okuma.cagri.token?.yanit || 0; if (okuma.uyusuyor) ikinci.uyusan++;
+      ikinci.kayit.push({ fonksiyon: a.fonksiyon, alinti: a.alinti, girdi: a.girdi, ham: okuma.cagri.ham, onbellekten: okuma.cagri.onbellekten, uyusuyor: okuma.uyusuyor });
+    }
+    const kanitli = tekrar === 3 && !a.desteksiz && !!okuma?.uyusuyor;
+    const not = tekrar < 3 ? "uyuşmazlık tekrar üretilemedi" : a.desteksiz ? "destek eksik: " + a.desteksiz : !okuma ? "ikinci okuma yapılmadı" : !okuma.uyusuyor ? "bağımsız ikinci okuma aynı beklentiyi vermedi (çıkarım belirsiz)" : null;
+    const anahtar = [a.modul, a.fonksiyon, normal(a.alinti)].join("|");
+    const kayit = { denetim: "belgeKurali", kaynakTuru: "anlam", fonksiyon: a.fonksiyon, dosya: a.modul, kodSatiri: calisir[a.fi].fn.satir, ozellik: a.alinti, belgeKaynagi: `${a.kaynak.dosya}:${a.kaynak.bas}-${a.kaynak.son}`, beklentiTuru: a.beklenti.tur,
+      karsiOrnek: { girdi: a.girdi, oncesi: a.oncesi, beklenen: kararlar[n].beklenen, gozlenen: kararlar[n].gozlenen }, yenidenUretim: `${tekrar}/3`, ikinciOkuma: okuma ? okuma.uyusuyor : null, destekNotu: a.destekNotu, kokNedenIddiasi: `belgedeki kural ile gözlenen davranış uyuşmuyor: "${a.alinti.slice(0, 160)}"`, ...(not ? { not } : {}), kanitli };
+    const g = gruplar.get(anahtar);
+    if (!g) gruplar.set(anahtar, { ...kayit, digerOrnekler: [] });
+    else { if (kanitli && !g.kanitli) gruplar.set(anahtar, { ...kayit, digerOrnekler: [...g.digerOrnekler, g.karsiOrnek] }); else g.digerOrnekler.push(kayit.karsiOrnek); }
+  }
+  let kanitliSay = 0, supheliSay = 0;
+  for (const g of gruplar.values()) { const { kanitli, ...x } = g; if (kanitli) { bulgular.push(x); kanitliSay++; } else { supheli.push(x); supheliSay++; } }
+  const tepe = anlam.model ? anlam.model.kapat() : null;
+  Object.assign(anlam.rapor, { calistirilan: anlam.adaylar.length, karar: say, tekrarSureci: (r1.surecSayisi || 0) + (r2.surecSayisi || 0), ikinciOkuma: ikinci, kanitli: kanitliSay, supheli: supheliSay, yurutmeMs: Date.now() - t0, model: { ...anlam.rapor.model, ...(tepe !== null ? { tepeRSSMB: tepe } : {}) } });
+  asama.anlamYurutmeMs = Date.now() - t0;
+}
+
 export async function tara(girdiYolu, o = {}) {
   const T0 = Date.now(), asama = {};
   const butce = o.butce ?? 2000, tohum = o.tohum ?? 7;
@@ -87,6 +164,9 @@ export async function tara(girdiYolu, o = {}) {
   // Bütçe: JavaScript fonksiyonlarına adil (round-robin) dağıtım
   const calisir = sozlesmeler.filter(({ fn }) => JS.has(extname(fn.dosya)));
   const kota = calisir.map((_, i) => Math.floor(butce / Math.max(1, calisir.length)) + (i < butce % Math.max(1, calisir.length) ? 1 : 0));
+  // Anlam katmanı (isteğe bağlı): yerel model belge diliminden aday üretir; adaylar kendi fonksiyonunun kotasından düşülür (toplam bütçe sabit)
+  const anlam = (o.anlamModel || o.anlamUrl) ? await anlamAdaylari(g.kok, k, calisir, o, asama) : null;
+  if (anlam) anlam.adaylar.forEach((a) => { kota[a.fi] = Math.max(0, kota[a.fi] - 1); });
   t = Date.now();
   const tumSenaryo = []; const gecersiz = {};
   calisir.forEach(({ fn, s, belgeMetni }, i) => { const ip = ipucuTopla(fn, belgeMetni, genelMetin); const r = senaryolarUret(s, ip, kota[i], { tohum, oncelik }); for (const [a, b] of Object.entries(r.gecersiz)) gecersiz[a] = (gecersiz[a] || 0) + b; for (const x of r.senaryolar) tumSenaryo.push({ fi: i, kaynak: "kural", ...x }); });
@@ -135,6 +215,7 @@ export async function tara(girdiYolu, o = {}) {
   });
   for (const gr of gruplar.values()) if (gr.kararlar.hata === 0) supheli.push({ fonksiyon: gr.fonksiyon, dosya: gr.modul, denetim: gr.tur, neden: gr.ornekler[0].neden, belirsizSenaryo: gr.kararlar.belirsiz, ornek: { girdi: gr.ornekler[0].girdi, beklenen: gr.ornekler[0].beklenen, gozlenen: gr.ornekler[0].gozlenen } });
   asama.denetimMs = sure(t);
+  if (anlam) await anlamYurut(g.kok, calisir, anlam, kayitlar, bulgular, supheli, o, asama);
   t = Date.now(); const testler = await testleriCalistir(g.kok, k.testler); asama.testMs = sure(t);
   if (testler.kalan > 0 && !testler.izinEngeli) for (const ad of testler.basarisiz) bulgular.push({ denetim: "mevcutTest", fonksiyon: null, dosya: testler.dosyalar.join(", "), ozellik: "projenin kendi testi: " + ad, kokNedenIddiasi: "projenin kendi testi başarısız", yenidenUretim: "1/1", karsiOrnek: null });
   t = Date.now(); const komutlar = await komutlariCalistir(g.kok, k.komutlar, g.dosyalar); asama.komutMs = sure(t);
@@ -144,7 +225,8 @@ export async function tara(girdiYolu, o = {}) {
   const fonksiyonKapsami = calisir.map(({ fn }, i) => ({ fonksiyon: fn.ad, dosya: fn.dosya, satir: fn.satir, senaryo: tumSenaryo.filter((x) => x.fi === i).length, belgeli: !!sozlesmeler.find((z) => z.fn === fn)?.belgeMetni, degerOracle: !!calisir[i].s.ozellikler.some((p) => ["esitlik", "kosul"].includes(p.tur)) }));
   const aiKatki = { cagri: ai.cagrilar.length, token: { istem: ai.cagrilar.reduce((a, c) => a + (c.token?.istem || 0), 0), yanit: ai.cagrilar.reduce((a, c) => a + (c.token?.yanit || 0), 0) }, oneri: ai.cagrilar.reduce((a, c) => a + c.oneriler.length, 0), kabul: ai.cagrilar.reduce((a, c) => a + (c.kabul || 0), 0), yalnizAiBulgusu: bulgular.filter((b) => b.yalnizAiGirdisi).length, sureMs: asama.aiMs || 0 };
   rapor.sonuc = { senaryo: tumSenaryo.length, karar, gecersizAtlanan: gecersiz, fonksiyonKapsami: { cagrilan: fonksiyonKapsami.filter((x) => x.senaryo > 0).length, toplamJs: calisir.length, degerOracleOlan: fonksiyonKapsami.filter((x) => x.degerOracle).length, ayrinti: fonksiyonKapsami }, kumSurecleri: (yr.surecSayisi || 0) + (tk.surecSayisi || 0), kanitliBulgu: bulgular.length, supheliBulgu: supheli.length, bulgular, supheli, mevcutTestler: testler, belgeliKomutlar: komutlar, ai: { ...aiKatki, ham: ai.cagrilar }, hafiza: { kullanildi: !!oncelik, kategoriAgirligi: oncelik } };
-  rapor.asama.toplamMs = sure(T0); rapor.bellek = { tarayiciTepeRSSMB: Math.round(process.resourceUsage().maxRSS / 1024) };
+  if (anlam) { rapor.sonuc.anlam = anlam.rapor; rapor.sonuc.senaryo += anlam.adaylar.length; rapor.sonuc.kanitliBulgu = bulgular.length; rapor.sonuc.supheliBulgu = supheli.length; }
+  rapor.asama.toplamMs = sure(T0); rapor.bellek = { tarayiciTepeRSSMB: Math.round(process.resourceUsage().maxRSS / 1024), modelSunucusuTepeRSSMB: anlam?.rapor?.model?.tepeRSSMB ?? null };
   return { rapor, kayitlar, kok: g.kok, gecici: g.geciciKlasor };
 }
 
@@ -162,12 +244,13 @@ export function raporuYaz(dir, { rapor, kayitlar }) {
 
 export async function taraCli(argv) {
   const arg = (a, v) => { const i = argv.indexOf("--" + a); return i >= 0 ? argv[i + 1] : v; };
-  const yol = argv.find((x, i) => !x.startsWith("--") && !(i > 0 && argv[i - 1].startsWith("--") && !["--hafiza-yaz", "--yalniz-statik"].includes(argv[i - 1])));
-  if (!yol) { console.error("Kullanım: node cli.mjs scan <proje.zip | klasör> [--cikti dir] [--butce N] [--tohum N] [--model-url URL] [--hafiza dosya] [--hafiza-yaz] [--yalniz-statik]"); process.exitCode = 2; return; }
+  const yol = argv.find((x, i) => !x.startsWith("--") && !(i > 0 && argv[i - 1].startsWith("--") && !["--hafiza-yaz", "--yalniz-statik", "--ikinci-okuma-yok"].includes(argv[i - 1])));
+  if (!yol) { console.error("Kullanım: node cli.mjs scan <proje.zip | klasör> [--cikti dir] [--butce N] [--tohum N] [--model-url URL] [--hafiza dosya] [--hafiza-yaz] [--yalniz-statik] [--anlam-model model.gguf | --anlam-url URL] [--anlam-cagri N] [--onbellek klasör] [--llm-python yol]"); process.exitCode = 2; return; }
   const cikti = arg("cikti", "tarama-raporu");
-  const r = await tara(yol, { butce: +arg("butce", 2000), tohum: +arg("tohum", 7), modelUrl: arg("model-url"), aiCagri: +arg("ai-cagri", 6), hafiza: arg("hafiza"), hafizaYaz: argv.includes("--hafiza-yaz"), yalnizStatik: argv.includes("--yalniz-statik") });
+  const r = await tara(yol, { butce: +arg("butce", 2000), tohum: +arg("tohum", 7), modelUrl: arg("model-url"), aiCagri: +arg("ai-cagri", 6), hafiza: arg("hafiza"), hafizaYaz: argv.includes("--hafiza-yaz"), yalnizStatik: argv.includes("--yalniz-statik"),
+    anlamModel: arg("anlam-model"), anlamUrl: arg("anlam-url"), anlamCagri: +arg("anlam-cagri", 30), onbellek: arg("onbellek"), llmPython: arg("llm-python"), ikinciOkuma: !argv.includes("--ikinci-okuma-yok") });
   raporuYaz(cikti, r);
   try { rmSync(r.gecici, { recursive: true, force: true }); } catch {}
   const s = r.rapor.sonuc;
-  console.log(JSON.stringify({ rapor: cikti + "/rapor.json", yalitim: r.rapor.yalitim.kullanilan, fonksiyon: r.rapor.kesif.disaAktarilanFonksiyon, senaryo: s.senaryo ?? 0, kanitli: s.kanitliBulgu ?? 0, supheli: s.supheliBulgu ?? 0, sureMs: r.rapor.asama.toplamMs }));
+  console.log(JSON.stringify({ rapor: cikti + "/rapor.json", yalitim: r.rapor.yalitim.kullanilan, fonksiyon: r.rapor.kesif.disaAktarilanFonksiyon, senaryo: s.senaryo ?? 0, kanitli: s.kanitliBulgu ?? 0, supheli: s.supheliBulgu ?? 0, sureMs: r.rapor.asama.toplamMs, ...(s.anlam ? { anlam: { model: s.anlam.model?.ad, cagri: s.anlam.cagri, onbellek: s.anlam.onbellekIsabet, aday: s.anlam.calistirilan, kanitli: s.anlam.kanitli, supheli: s.anlam.supheli } } : {}) }));
 }

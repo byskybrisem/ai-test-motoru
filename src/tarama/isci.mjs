@@ -29,7 +29,13 @@ for (const g of gorevler) {
     const m = moduller.get(g.modul);
     const f = g.fonksiyon === "default" ? m.default : m[g.fonksiyon];
     if (typeof f !== "function") { yaz({ no: g.no, yok: true }); continue; }
-    const kosu = async () => { const args = ac(structuredClone(g.argumanlar)); const once = JSON.stringify(seri(args)); try { let r = f(...args); if (r && typeof r.then === "function") r = await Promise.race([r, new Promise((_, red) => setTimeout(() => red(new Error("__zamanasimi")), 2000))]); return { donus: seri(r), tur: r === null ? "null" : Array.isArray(r) ? "array" : typeof r, degisti: JSON.stringify(seri(args)) !== once }; } catch (e) { return { firlatti: { ad: e?.name || typeof e, mesaj: String(e?.message ?? e).slice(0, 300), yer: String(e?.stack || "").split("\n").slice(1, 3).join(" | ").replace(kok, ".") }, degisti: JSON.stringify(seri(args)) !== once }; } };
+    const yaris = (r) => Promise.race([r, new Promise((_, red) => setTimeout(() => red(new Error("__zamanasimi")), 2000))]);
+    // Önceki adımlar (aynı modülden, yapılandırılmış liste): {"__onceki": i} yer tutucusu i. adımın gerçek dönüşüyle değişir
+    const yerlestir = (v, onceki) => (v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length === 1 && Number.isInteger(v.__onceki) ? onceki[v.__onceki] : Array.isArray(v) ? v.map((x) => yerlestir(x, onceki)) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, yerlestir(x, onceki)])) : v);
+    const kosu = async () => { const onceki = [];
+      for (const [i, st] of (g.oncesi || []).entries()) { const sf = st.fonksiyon === "default" ? m.default : m[st.fonksiyon]; if (typeof sf !== "function") return { oncekiHatasi: { adim: i, mesaj: "fonksiyon yok" } }; try { let r = sf(...yerlestir(ac(structuredClone(st.argumanlar)), onceki)); if (r && typeof r.then === "function") r = await yaris(r); onceki.push(r); } catch (e) { return { oncekiHatasi: { adim: i, ad: e?.name || typeof e, mesaj: String(e?.message ?? e).slice(0, 200) } }; } }
+      const ek = g.oncesi ? { onceki: onceki.map((x) => seri(x)) } : {};
+      const args = yerlestir(ac(structuredClone(g.argumanlar)), onceki); const once = JSON.stringify(seri(args)); try { let r = f(...args); if (r && typeof r.then === "function") r = await yaris(r); return { donus: seri(r), tur: r === null ? "null" : Array.isArray(r) ? "array" : typeof r, degisti: JSON.stringify(seri(args)) !== once, ...ek }; } catch (e) { return { firlatti: { ad: e?.name || typeof e, mesaj: String(e?.message ?? e).slice(0, 300), yer: String(e?.stack || "").split("\n").slice(1, 3).join(" | ").replace(kok, ".") }, degisti: JSON.stringify(seri(args)) !== once, ...ek }; } };
     const a = await kosu(), b = await kosu();
     yaz({ no: g.no, ...a, ikinci: b, sureMs: Math.round(performance.now() - t0) });
   } catch (e) { yaz({ no: g.no, yuklemeHatasi: String(e?.message || e).slice(0, 300) }); }
