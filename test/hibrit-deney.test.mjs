@@ -18,7 +18,9 @@ test("sınır üreticisi: eşik altı/eşit/üstü, null, takvim, geçiş, sıra
   assert.deepEqual(s.filter((x) => dog(x)).map((x) => [x.ad, dog(x)]), []);
 });
 
-test("AST eşikleri koddaki sabitleri bulur", () => {
+import { createRequire } from "node:module";
+const tsVar = ["/", "/opt/node-tools/"].some((y) => { try { createRequire(process.cwd() + y)("typescript"); return true; } catch { try { createRequire(y)("typescript"); return true; } catch { return false; } } });
+test("AST eşikleri koddaki sabitleri bulur", { skip: !tsVar && "typescript bulunamadı (AST katmanı typescript ister)" }, () => {
   const d = mkdtempSync(tmpdir() + "/ast-"); writeFileSync(d + "/a.ts", "const PENCERE = (4 * 3600 + 180) * 1000;\nif (x > 45 * 1000) y();\n");
   const e = astEsikleri([d + "/a.ts"]);
   assert.ok(e.some((x) => x.deger === 14580000)); assert.ok(e.some((x) => x.deger === 45000));
