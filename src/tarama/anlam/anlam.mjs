@@ -62,7 +62,7 @@ export function kuralCumleleri(dilim, fn, enFazla = 3, digerAdlar = []) {
   const sozcuk = [...String(fn.ad).replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[\s_]+/), ...ad.flatMap((p) => String(p).replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(/[\s_]+/))].filter((w) => w && w.length >= 4).map(kok3);
   const out = [];
   for (const k of dilim.kaynaklar) {
-    if (k.tur === "test") continue;
+    if (k.tur === "test" || /^\s*```/.test(k.metin)) continue;
     const satirlar = k.metin.split("\n");
     const duz = satirlar.map((x) => x.replace(/^\s*(\/\/+|\/?\*+\/?|#+|[-*+]\s)\s?/, "")).join(" ").replace(/\s+/g, " ");
     const cumleler = duz.split(/(?<=[.;!?])\s+(?=[A-Z`"(])/).map((c) => c.trim()).filter((c) => c.length >= 15 && c.length <= 320);
@@ -71,6 +71,7 @@ export function kuralCumleleri(dilim, fn, enFazla = 3, digerAdlar = []) {
       const q = normal(c);
       const adli = new RegExp(`\\b${fn.ad.toLowerCase()}\\b`).test(q), soz = sozcuk.filter((w) => q.includes(w)).length;
       if (!adli && digerAdlar.some((d) => d !== fn.ad && new RegExp(`\\b${d.toLowerCase()}\\b`).test(q))) continue;
+      if (/```|<<|\bnode\s+\S+\.(c|m)?js\b|^\s*[$>]/.test(c) || (c.replace(/[A-Za-z\s]/g, "").length / c.length) > 0.3) continue;
       const kural = KURAL.test(c) || /%|\d|\b(off|discount\w*|costs?|pays?|fee|fees|charged?|price|free|late|early|days?|minutes?|hours?|percent|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|half|fourteen)\b/i.test(c);
       if (!kural) continue;
       const puan = (adli ? 6 : 0) + soz * 2 + (k.tur === "yorum" ? 5 : 0) + (paragrafAdli ? 3 : 0) + (/\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|half|fourteen)\b/i.test(c) ? 1 : 0);
@@ -158,7 +159,7 @@ export function adaylariDenetle(kok, fn, dilim, kardesler, ham, sabitCumle = nul
     const kaynakMetni = a.kaynak.metin; const q = normal(t.quote);
     const destek = []; let desteksiz = null;
     let kosulAst = null;
-    if (t.expect.kind === "check") { try { kosulAst = ayristir(String(t.expect.check || ""), ad); } catch (e) { red("koşul ayrıştırılamadı: " + e.message, "gecersizKosul"); continue; } if (!JSON.stringify(kosulAst).includes('"sonuc"')) { red("koşul sonucu kullanmıyor", "gecersizKosul"); continue; } }
+    if (t.expect.kind === "check") { try { kosulAst = ayristir(String(t.expect.check || ""), ad); } catch (e) { red("koşul ayrıştırılamadı: " + e.message, "gecersizKosul"); continue; } const baglaclar = (n) => (n.t === "ikili" && n.op === "&&" ? [...baglaclar(n.a), ...baglaclar(n.b)] : [n]); if (baglaclar(kosulAst).some((c) => !JSON.stringify(c).includes('"ad":"sonuc"') && !JSON.stringify(c).includes('"ad":"onceki"'))) { red("koşulun bir parçası sonucu kullanmıyor (girdiye dair)", "gecersizKosul"); continue; } }
     if (t.expect.kind === "value" && t.expect.value === undefined) { red("beklenen değer yok", "gecersizKosul"); continue; }
     // Modelden bağımsız destek denetimi: beklenen metin sabitleri alıntıda/dilimde ya da girdide geçmeli; olumsuz beklentide alıntı olumsuz ifade içermeli
     const gd = girdiDegerleri([t.input, oncesi.map((b) => b.input)]);
@@ -228,26 +229,32 @@ export function adayDenetle(aday, r) {
   } catch (e) { return { karar: "belirsiz", neden: "koşul değerlendirilemedi: " + e.message, gozlenen }; }
 }
 
-// Bağımsız ikinci okuma: model yalnız alıntı + girdi görür (kod ve gözlenen sonuç YOK); ilk beklentiyle uyuşmalı
-export async function ikinciOkuma(aday, { url, onbellek, modelEtiketi, tohum = 11 }) {
+// Bağımsız ikinci türetme: model yalnız kural cümlesi + çağrıyı görür (ilk aday, kod ve gözlenen sonuç YOK) ve kendi
+// beklentisini yeniden yazar. Bu beklenti de gözlenen sonuçla uyuşmazlık vermeli; değer türünde ilk değerle aynı olmalı.
+export async function ikinciOkuma(aday, { url, onbellek, modelEtiketi, fn, tohum = 11 }) {
+  const ad = Object.keys(aday.girdi);
   const cagri = Object.entries(aday.girdi).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(", ");
-  const onceki = aday.oncesi.length ? ` after first calling ${aday.oncesi.map((b) => `${b.fonksiyon}(${JSON.stringify(b.girdi)})`).join(", then ")}` : "";
-  if (aday.beklenti.tur === "check") {
-    const istem = `Rule: "${aday.alinti}"\nCall: ${aday.fonksiyon}(${cagri})${onceki}. Here sonuc means the value returned by this call.\nAccording ONLY to the rule, must this condition hold: ${aday.beklenti.kosul} ?\nAnswer {"holds": true|false, "unknown": true|false}.`;
-    const c = await sohbet({ url, sistem: SISTEM, istem, sema: { type: "object", properties: { holds: { type: "boolean" }, unknown: { type: "boolean" } }, required: ["holds", "unknown"] }, maxToken: 40, tohum, onbellek, modelEtiketi });
-    let j = null; try { j = JSON.parse(c.ham); } catch {}
-    return { cagri: c, uyusuyor: !!j && j.holds === true && j.unknown === false };
-  }
-  if (aday.beklenti.tur === "value") {
-    const istem = `Rule: "${aday.alinti}"\nCall: ${aday.fonksiyon}(${cagri})${onceki}.\nAccording ONLY to the rule, what exact value must this call return? If the rule does not determine it, set unknown true.\nAnswer {"value": <value>, "unknown": true|false}.`;
-    const c = await sohbet({ url, sistem: SISTEM, istem, sema: { type: "object", properties: { value: {}, unknown: { type: "boolean" } }, required: ["value", "unknown"] }, maxToken: 80, tohum, onbellek, modelEtiketi });
-    let j = null; try { j = JSON.parse(c.ham); } catch {}
-    return { cagri: c, uyusuyor: !!j && j.unknown === false && esit(j.value, aday.beklenti.deger) };
-  }
-  const istem = `Rule: "${aday.alinti}"\nCall: ${aday.fonksiyon}(${cagri})${onceki}.\nAccording ONLY to the rule, must this call be refused with an error?\nAnswer {"error": true|false, "unknown": true|false}.`;
-  const c = await sohbet({ url, sistem: SISTEM, istem, sema: { type: "object", properties: { error: { type: "boolean" }, unknown: { type: "boolean" } }, required: ["error", "unknown"] }, maxToken: 40, tohum, onbellek, modelEtiketi });
+  const onceki = aday.oncesi.length ? ` after first calling ${aday.oncesi.map((b) => `${b.fonksiyon}(${JSON.stringify(b.girdi)})`).join(", then ")} ({"__onceki": i} means the result of step i)` : "";
+  const istem = [`Rule: "${aday.alinti}"`, `Call: ${aday.fonksiyon}(${cagri})${onceki}.`, `According ONLY to the rule, what must happen for this exact call? Do not work numbers out in your head; prefer a condition.`,
+    `Answer one of: {"kind":"check","check":"<condition using sonuc, ${ad.join(", ") || "the parameters"}, numbers, \"strings\", == != < <= > >= && || ! + - * / % and ${IZINLI_FONKSIYONLAR.join(", ")}>"}, {"kind":"value","value":<literal>}, {"kind":"throws"}, {"kind":"returns"}, or {"kind":"unknown"} if the rule does not decide it.`].join("\n");
+  const sema = { type: "object", properties: { kind: { type: "string", enum: ["check", "value", "throws", "returns", "unknown"] }, check: { type: "string" }, value: HER }, required: ["kind"] };
+  const c = await sohbet({ url, sistem: SISTEM, istem, sema, maxToken: 120, tohum, onbellek, modelEtiketi });
   let j = null; try { j = JSON.parse(c.ham); } catch {}
-  return { cagri: c, uyusuyor: !!j && j.unknown === false && j.error === (aday.beklenti.tur === "throws") };
+  if (!j || j.kind === "unknown" || !["check", "value", "throws", "returns"].includes(j.kind)) return { cagri: c, uyusuyor: false, neden: "ikinci türetme karar vermedi" };
+  let kosulAst = null;
+  if (j.kind === "check") {
+    try { kosulAst = ayristir(String(j.check || ""), ad); } catch (e) { return { cagri: c, uyusuyor: false, neden: "ikinci koşul ayrıştırılamadı" }; }
+    const baglaclar = (n) => (n.t === "ikili" && n.op === "&&" ? [...baglaclar(n.a), ...baglaclar(n.b)] : [n]);
+    if (baglaclar(kosulAst).some((x) => !JSON.stringify(x).includes('"ad":"sonuc"') && !JSON.stringify(x).includes('"ad":"onceki"'))) return { cagri: c, uyusuyor: false, neden: "ikinci koşulun bir parçası sonucu kullanmıyor" };
+  }
+  if (j.kind === "value" && j.value === undefined) return { cagri: c, uyusuyor: false, neden: "ikinci değer yok" };
+  const ikinci = { ...aday, beklenti: { tur: j.kind, deger: j.value, kosul: j.check }, kosulAst };
+  return { cagri: c, ikinci: ikinci.beklenti, degerlendir: (r) => {
+    const d = adayDenetle(ikinci, r); const degerUyumu = !(aday.beklenti.tur === "value" && j.kind === "value") || esit(aday.beklenti.deger, j.value);
+    // Kasıtlı ret gözlendi, kural bir yasak/ret içeriyor: başarı beklentisi ancak açıkça "returns" ya da değer ile desteklenir
+    const kasitliRet = r?.firlatti && !/^(TypeError|ReferenceError|RangeError|SyntaxError)$/.test(r.firlatti.ad || "") && aday.beklenti.tur !== "throws" && OLUMSUZ.test(normal(aday.alinti));
+    if (kasitliRet && !["returns", "value"].includes(j.kind)) return { uyusuyor: false, karar: d.karar, neden: "kural bir ret içeriyor; ikinci türetme başarıyı açıkça söylemedi" };
+    return { uyusuyor: d.karar === "hata" && degerUyumu, karar: d.karar }; } };
 }
 
 export { SISTEM };

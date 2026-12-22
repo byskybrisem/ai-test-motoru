@@ -135,3 +135,12 @@ test("yanlış alarm korumaları: biçim farkı belirsiz, kuralda olmayan sabit 
   const dl2 = dilimKur(d, FN2, { parcalar: belgeParcalari(d, ["README.md"]), testler: [] });
   assert.ok(!kuralCumleleri(dl2, FN2, 5, ["memberPrice", "editOrder"]).some((x) => x.cumle.includes("`memberPrice`")));
 });
+
+test("girdiye dair koşul parçası ve kod bloğu/komut satırı kural sayılmaz", () => {
+  const d = proje(); const dl = dilimKur(d, FN, { parcalar: belgeParcalari(d, ["README.md"]), testler: [] });
+  const cumle = kuralCumleleri(dl, FN, 3).find((x) => x.cumle.startsWith("Members"));
+  const r = adaylariDenetle(d, FN, dl, [], JSON.stringify({ tests: [{ input: { price: 80 }, expect: { kind: "check", check: "sonuc == 0 && price == 80" }, certain: true }] }), cumle);
+  assert.equal(r.sayac.gecersizKosul, 1);
+  const sahte = { kaynaklar: [{ dosya: "README.md", bas: 1, son: 3, tur: "belge", metin: "```sh\nnode src/cli.js price 5 # members get 5% off\n```" }, { dosya: "README.md", bas: 5, son: 5, tur: "belge", metin: "Run node src/cli.js memberPrice 80 to see 5% off." }] };
+  assert.equal(kuralCumleleri(sahte, FN, 3).length, 0);
+});

@@ -116,13 +116,16 @@ async function anlamYurut(kok, calisir, anlam, kayitlar, bulgular, supheli, o, a
   for (const [j, { a, n }] of hatali.entries()) {
     const tekrar = 1 + [r2.sonuc?.[j], r2.sonuc?.[j + hatali.length]].filter((r) => adayDenetle(a, r).karar === "hata").length;
     let okuma = null;
-    if (tekrar === 3 && o.ikinciOkuma !== false && !a.desteksiz) {
+    const gz0 = kararlar[n].gozlenen; const cokme0 = gz0?.firlatti && /^(TypeError|ReferenceError|RangeError|SyntaxError)$/.test(gz0.firlatti.ad || "") && a.beklenti.tur !== "throws";
+    if (tekrar === 3 && o.ikinciOkuma !== false && !a.desteksiz && !cokme0) {
       okuma = await ikinciOkuma(a, { url: anlam.url, onbellek: anlam.onbellek, modelEtiketi: anlam.etiket });
+      if (okuma.degerlendir) Object.assign(okuma, okuma.degerlendir(r1.sonuc?.[n]));
       ikinci.cagri++; if (!okuma.cagri.onbellekten) ikinci.sureMs += okuma.cagri.sureMs; ikinci.token.istem += okuma.cagri.token?.istem || 0; ikinci.token.yanit += okuma.cagri.token?.yanit || 0; if (okuma.uyusuyor) ikinci.uyusan++;
-      ikinci.kayit.push({ fonksiyon: a.fonksiyon, alinti: a.alinti, girdi: a.girdi, ham: okuma.cagri.ham, onbellekten: okuma.cagri.onbellekten, uyusuyor: okuma.uyusuyor });
+      ikinci.kayit.push({ fonksiyon: a.fonksiyon, alinti: a.alinti, girdi: a.girdi, ham: okuma.cagri.ham, ikinciBeklenti: okuma.ikinci ?? null, onbellekten: okuma.cagri.onbellekten, uyusuyor: okuma.uyusuyor, neden: okuma.neden ?? null });
     }
-    const kanitli = tekrar === 3 && !a.desteksiz && !!okuma?.uyusuyor;
-    const not = tekrar < 3 ? "uyuşmazlık tekrar üretilemedi" : a.desteksiz ? "destek eksik: " + a.desteksiz : !okuma ? "ikinci okuma yapılmadı" : !okuma.uyusuyor ? "bağımsız ikinci okuma aynı beklentiyi vermedi (çıkarım belirsiz)" : null;
+    const gz = kararlar[n].gozlenen; const yerliCokme = gz?.firlatti && /^(TypeError|ReferenceError|RangeError|SyntaxError)$/.test(gz.firlatti.ad || "") && a.beklenti.tur !== "throws";
+    const kanitli = tekrar === 3 && !a.desteksiz && !yerliCokme && !!okuma?.uyusuyor;
+    const not = tekrar < 3 ? "uyuşmazlık tekrar üretilemedi" : a.desteksiz ? "destek eksik: " + a.desteksiz : yerliCokme ? "çağrı yerli bir çalışma zamanı hatasıyla çöktü; girdinin belgede geçerli olduğu doğrulanmadı" : !okuma ? "ikinci türetme yapılmadı" : !okuma.uyusuyor ? "bağımsız ikinci türetme bu sonucu hatalı bulmadı (" + (okuma.neden || okuma.karar || "uyuşmadı") + ")" : null;
     const anahtar = [a.modul, a.fonksiyon, normal(a.alinti)].join("|");
     const kayit = { denetim: "belgeKurali", kaynakTuru: "anlam", fonksiyon: a.fonksiyon, dosya: a.modul, kodSatiri: calisir[a.fi].fn.satir, ozellik: a.alinti, belgeKaynagi: `${a.kaynak.dosya}:${a.kaynak.bas}-${a.kaynak.son}`, beklentiTuru: a.beklenti.tur,
       karsiOrnek: { girdi: a.girdi, oncesi: a.oncesi, beklenen: kararlar[n].beklenen, gozlenen: kararlar[n].gozlenen }, yenidenUretim: `${tekrar}/3`, ikinciOkuma: okuma ? okuma.uyusuyor : null, destekNotu: a.destekNotu, kokNedenIddiasi: `belgedeki kural ile gözlenen davranış uyuşmuyor: "${a.alinti.slice(0, 160)}"`, ...(not ? { not } : {}), kanitli };
