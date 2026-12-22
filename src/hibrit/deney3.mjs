@@ -76,7 +76,7 @@ export async function hibritDeney3(o) {
   // Deterministik üretim (kural ve hibrit)
   t = performance.now();
   let uretilen = [];
-  if (mod !== "ai") {
+  if (mod !== "ai" && mod !== "mut") {
     uretilen = [...sinirTestleriUret(spec, { astEsikleri: esikler }).map((s) => ({ ...s, kaynak: "kural" })), ...durumDizileri(spec, kurallar)];
     if (Object.keys(onc).length) uretilen = uretilen.map((s, i) => ({ s, p: onc[s.kategori] || 0, i })).sort((a, b) => b.p - a.p || a.i - b.i).map((x) => x.s);
   } else {
@@ -88,13 +88,13 @@ export async function hibritDeney3(o) {
   }
   sureler.uretimMs = sure(t);
   const aiPayi = mod === "hibrit" ? aiCagri * aiAdet * (1 + aiMut) : 0;
-  const kuralSiniri = mod === "ai" ? uretilen.length : Math.max(0, N - aiPayi);
+  const kuralSiniri = mod === "ai" || mod === "mut" ? uretilen.length : Math.max(0, N - aiPayi);
   const t1 = performance.now();
   await ekle(uretilen.slice(0, Math.max(0, kuralSiniri - kayitlar.length)));
 
   // Kapsama yönlü mutasyon (kural ve hibritte AI payı dışında kalan bütçe)
   let mutIst = null;
-  if (mod !== "ai" && kalan() - aiPayi > 0) {
+  if (mod !== "ai" && mod !== "mut" && kalan() - aiPayi > 0) {
     const tohumlar = kayitlar.filter((k) => k.yeniBlok > 0 || k.sonuc === "hata").map((k) => ({ ...k._s, kaynak: "kural" }));
     mutIst = await kapsamaYonluMutasyon({ spec, tohumlar: tohumlar.length ? tohumlar : kayitlar.map((k) => k._s), calistir, dogrula, gorulen, butce: kalan() - aiPayi, tohum });
   }
@@ -103,7 +103,7 @@ export async function hibritDeney3(o) {
   // Hedefli AI
   t = performance.now();
   let aiIst = null; const aiOnceBlok = new Set(kapsananBlok), aiOnceBelirti = new Set(bulunanBelirti);
-  if (mod !== "kural" && istemci) {
+  if ((mod === "ai" || mod === "hibrit") && istemci) {
     const hedefler = [];
     if (kap) {
       const eksik = [...kap.evren.keys()].filter((b) => !kapsananBlok.has(b));
@@ -134,7 +134,8 @@ export async function hibritDeney3(o) {
   }
   sureler.aiMs = sure(t);
   // Hibritte AI payı kullanılmadıysa (model yoksa / öneri yoksa) bütçe mutasyonla dolar — eşit bütçe için
-  if (mod !== "ai" && kalan() > 0) {
+  if (mod === "mut" && kalan() > 0) mutIst = await kapsamaYonluMutasyon({ spec, tohumlar: kayitlar.map((k) => k._s), calistir: async (s) => calistir({ ...s, kaynak: "tohum+mut" }), dogrula, gorulen, butce: kalan(), tohum });
+  if (mod !== "ai" && mod !== "mut" && kalan() > 0) {
     const ek = await kapsamaYonluMutasyon({ spec, tohumlar: kayitlar.filter((k) => k.yeniBlok > 0).map((k) => k._s), calistir, dogrula, gorulen, butce: kalan(), tohum: tohum + 1 });
     mutIst = mutIst ? Object.fromEntries(Object.keys(mutIst).map((k) => [k, mutIst[k] + ek[k]])) : ek;
   }
