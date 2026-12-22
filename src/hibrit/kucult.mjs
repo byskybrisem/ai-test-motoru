@@ -1,10 +1,11 @@
 // Minimal karşı örnek: aynı belirtiyi koruyarak girdiyi açgözlü biçimde küçültür (adım silme, beklemeyi eşiğe çekme,
 // parametreyi temel değere döndürme). Ayrıca küçültülmüş tetikleyicinin soyut yapısını verir; aynı belirtide farklı
 // minimal yapılar "ayrı kök adayı" kanıtıdır (hata maskelerini ayırmak için).
-export async function kucult(spec, s, ayniBelirti, { enFazlaDeneme = 80 } = {}) {
+export async function kucult(spec, s, ayniBelirti, { enFazlaDeneme = 80, gecerli = null } = {}) {
   const t = spec.islemler[s.islem];
   let en = structuredClone(s.girdi), deneme = 0;
-  const dene = async (g) => { if (deneme >= enFazlaDeneme) return false; deneme++; return ayniBelirti({ ...s, girdi: g }); };
+  // Küçültme adayı önce doğrulanır: geçersiz (sözleşme dışı) girdiye küçülme yapılmaz.
+  const dene = async (g) => { if (deneme >= enFazlaDeneme) return false; if (gecerli && gecerli({ ...s, girdi: g })) return false; deneme++; return ayniBelirti({ ...s, girdi: g }); };
   if (t.durumMakinesi) {
     let degisti = true;
     while (degisti && deneme < enFazlaDeneme) {

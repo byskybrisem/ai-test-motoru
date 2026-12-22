@@ -23,14 +23,20 @@ function adimMutasyonlari(t, adimlar, r) {
   return { girdi: { adimlar: a.slice(0, dm.enFazlaAdim || 14) }, op };
 }
 
-function parametreMutasyonu(t, girdi, r) {
+function parametreMutasyonu(t, girdi, r, spec) {
   const g = structuredClone(girdi);
   const adlar = Object.keys(t.parametreler || {});
   if (!adlar.length) return { girdi: g, op: "yok" };
   const ad = sec(r, adlar), p = t.parametreler[ad], v = g[ad];
   let op;
   if (p.nullable && r() < 0.15) { g[ad] = null; op = ad + ":null"; }
-  else if (p.tur === "sayi") { const d = sec(r, [-1, 1, 0.5, -0.5]); const tab = typeof v === "number" ? v : (p.esikler || [1])[0]; const e = sec(r, [...(p.esikler || []), tab]); g[ad] = sec(r, [tab + d, e + d, e, 0, -tab]); op = ad + ":sayi"; }
+  else if (p.tur === "sayi") {
+    const tam = p.tamsayi || spec?.sayiVarsayilan?.tamsayi, enAz = p.min ?? spec?.sayiVarsayilan?.min, enCok = p.max ?? spec?.sayiVarsayilan?.max;
+    const d = sec(r, tam ? [-1, 1, -2, 2] : [-1, 1, 0.5, -0.5]); const tab = typeof v === "number" ? v : (p.esikler || [1])[0]; const e = sec(r, [...(p.esikler || []), tab]);
+    let x = sec(r, [tab + d, e + d, e, 0, -tab, tab * 2]);
+    if (enAz != null) x = Math.max(enAz, x); if (enCok != null) x = Math.min(enCok, x); if (tam) x = Math.round(x);
+    g[ad] = x; op = ad + ":sayi";
+  }
   else if (p.tur === "zaman") { const tab = Date.parse(v ?? t.temel?.[ad] ?? "2027-01-01T00:00:00Z"); const d = sec(r, [SN, -SN, 3600 * SN, -3600 * SN, 86400 * SN, -86400 * SN, 30 * 86400 * SN]); g[ad] = new Date(tab + d).toISOString(); op = ad + ":zaman"; }
   else if (p.tur === "enum") { g[ad] = sec(r, p.degerler); op = ad + ":enum"; }
   else if (p.tur === "bool") { g[ad] = !v; op = ad + ":bool"; }
@@ -44,24 +50,30 @@ function parametreMutasyonu(t, girdi, r) {
 
 export function mutasyonUret(spec, s, r) {
   const t = spec.islemler[s.islem];
-  const { girdi, op } = t.durumMakinesi ? adimMutasyonlari(t, s.girdi.adimlar || [], r) : parametreMutasyonu(t, s.girdi, r);
+  const { girdi, op } = t.durumMakinesi ? adimMutasyonlari(t, s.girdi.adimlar || [], r) : parametreMutasyonu(t, s.girdi, r, spec);
   return { islem: s.islem, ad: `mut(${s.ad}):${op}`, kategori: "mutasyon", hucre: `${s.islem}|mutasyon|${op}`, girdi, ebeveyn: s.ad, kaynak: (s.kaynak || "?") + "+mut" };
 }
 
 // Kapsama yönlü döngü. calistir(s) -> { kayit, yeniBlok:boolean, yeniBelirti:boolean }
-export async function kapsamaYonluMutasyon({ spec, tohumlar, calistir, dogrula, gorulen, butce = 100, tohum = 7, adimBasina = 2 }) {
-  const r = prng(tohum), korpus = [...tohumlar], ist = { denenen: 0, gecersiz: 0, tekrar: 0, yeniBlok: 0, yeniBelirti: 0 };
-  let i = 0;
-  while (ist.denenen < butce && korpus.length) {
-    let s = korpus[i++ % korpus.length];
+// Adalet: korpus işlem başına ayrı tutulur ve işlemler sırayla (round-robin) mutasyona uğrar; böylece tek işleme yığılma olmaz.
+// risk(islem) > 0 ise o işlem turda ek pay alır (ör. kapsanmamış blok sayısı). tikanma: art arda yeni blok/belirti getirmeyen deneme sayısı.
+export async function kapsamaYonluMutasyon({ spec, tohumlar, calistir, dogrula, gorulen, butce = 100, tohum = 7, adimBasina = 2, risk = null, tikanmaEsigi = Infinity, tikaninca = null }) {
+  const r = prng(tohum), ist = { denenen: 0, gecersiz: 0, tekrar: 0, yeniBlok: 0, yeniBelirti: 0, islemBasina: {}, tikanma: 0 };
+  const korpus = new Map(); for (const s of tohumlar) { if (!korpus.has(s.islem)) korpus.set(s.islem, []); korpus.get(s.islem).push(s); }
+  const sira = () => { const o = []; for (const k of korpus.keys()) { o.push(k); const ek = risk ? Math.min(2, Math.floor(risk(k) || 0)) : 0; for (let i = 0; i < ek; i++) o.push(k); } return o; };
+  const imlec = new Map(); let bos = 0, tur = sira(), ti = 0, bosArdisik = 0;
+  while (ist.denenen < butce && korpus.size) {
+    if (ti >= tur.length) { tur = sira(); ti = 0; }
+    const islem = tur[ti++]; const liste = korpus.get(islem); const i = imlec.get(islem) || 0; imlec.set(islem, i + 1);
+    let s = liste[i % liste.length];
     for (let k = 0; k < adimBasina; k++) s = mutasyonUret(spec, s, r);
-    if (dogrula(s)) { ist.gecersiz++; if (ist.gecersiz > butce * 5) break; continue; }
+    if (dogrula(s)) { ist.gecersiz++; if (++bos > butce * 8) break; continue; }
     const key = s.islem + "\u0000" + JSON.stringify(s.girdi);
-    if (gorulen.has(key)) { ist.tekrar++; if (ist.tekrar > butce * 5) break; continue; }
-    gorulen.add(key); ist.denenen++;
+    if (gorulen.has(key)) { ist.tekrar++; if (++bos > butce * 8) break; continue; }
+    gorulen.add(key); ist.denenen++; ist.islemBasina[islem] = (ist.islemBasina[islem] || 0) + 1;
     const sonuc = await calistir(s);
-    if (sonuc.yeniBlok) { ist.yeniBlok++; korpus.push(s); }
-    if (sonuc.yeniBelirti) { ist.yeniBelirti++; if (!sonuc.yeniBlok) korpus.push(s); }
+    if (sonuc.yeniBlok || sonuc.yeniBelirti) { liste.push(s); bosArdisik = 0; if (sonuc.yeniBlok) ist.yeniBlok++; if (sonuc.yeniBelirti) ist.yeniBelirti++; }
+    else if (++bosArdisik >= tikanmaEsigi && tikaninca) { ist.tikanma++; bosArdisik = 0; const ek = await tikaninca(); for (const x of ek || []) { if (!korpus.has(x.islem)) korpus.set(x.islem, []); korpus.get(x.islem).push(x); } }
   }
   return ist;
 }

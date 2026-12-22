@@ -189,16 +189,27 @@ export function specDogrulayici(spec) {
       if (!g.adimlar.some((a) => a.durum)) return "durum ölçümü yok";
       return null;
     }
-    for (const [ad, p] of Object.entries(t.parametreler || {})) {
+    const tanimli = new Set(Object.keys(t.parametreler || {}));
+    for (const k of Object.keys(g)) if (!tanimli.has(k) && !(t.temel && k in t.temel)) return k + " şartnamede yok";
+    for (const [ad, p0] of Object.entries(t.parametreler || {})) {
+      const p = p0.tur === "sayi" ? { ...(spec.sayiVarsayilan || {}), ...p0 } : p0;
       const v = g[ad];
+      // null ile undefined ayrı: undefined = alan yok (zorunluysa geçersiz), null = açık boş değer (nullable değilse geçersiz)
       if (v === undefined) { if (p.zorunlu) return ad + " eksik"; continue; }
       if (v === null) { if (!p.nullable) return ad + " null olamaz"; continue; }
       if (p.tur === "zaman" && !ISO(v)) return ad + " ISO tarih olmalı";
-      if (p.tur === "sayi" && (typeof v !== "number" || !Number.isFinite(v))) return ad + " sayı olmalı";
+      if (p.tur === "sayi") {
+        if (typeof v !== "number" || !Number.isFinite(v)) return ad + " sayı olmalı";
+        if (p.tamsayi && !Number.isInteger(v)) return ad + " tamsayı olmalı";
+        if (p.min != null && v < p.min) return ad + " alt sınırın altında";
+        if (p.max != null && v > p.max) return ad + " üst sınırın üstünde";
+      }
       if (p.tur === "enum" && !p.degerler.includes(v)) return ad + " izinli değer değil";
       if (p.tur === "metin" && typeof v !== "string") return ad + " metin olmalı";
       if (p.tur === "bool" && typeof v !== "boolean") return ad + " bool olmalı";
     }
+    // İlişkisel önkoşul (ör. geçerli aralık başlangıç <= bitiş): sözleşme dışı girdi hata sayılmaz, hiç çalıştırılmaz.
+    if (typeof t.onkosul === "function") { try { const o = t.onkosul({ ...(t.temel || {}), ...g }); if (o !== true && o !== undefined && o !== null) return "önkoşul: " + (typeof o === "string" ? o : "sağlanmıyor"); } catch (e) { return "önkoşul hesaplanamadı: " + e.message; } }
     return null;
   };
 }

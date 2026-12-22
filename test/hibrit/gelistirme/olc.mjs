@@ -1,14 +1,15 @@
 // Geliştirme seti ölçümü (sentetik, cevap anahtarı yalnız bizim yazdığımız uydurma hatalar için).
 // Tekli ekleme: koşudaki her senaryo yalnız o hatayı taşıyan sürümde yeniden oynatılır; hata çıkıyorsa yakalandı sayılır.
 import { hibritDeney3 } from "../../../src/hibrit/deney3.mjs";
+import { hibritDeney4 } from "../../../src/hibrit/deney4.mjs";
 import { degerlendir } from "../../../src/hibrit/karsilastir.mjs";
 
-export async function hedefOlc({ ad, mod, istemci = null, butce, hafiza = null, hafizaAcik = false, hafizayaYaz = false, sunucuPid = null, tohum = 7 }) { // ad: "gelistirme/kargo" | "holdout/otopark"
+export async function hedefOlc({ ad, mod, istemci = null, butce, hafiza = null, hafizaAcik = false, hafizayaYaz = false, sunucuPid = null, tohum = 7, motor = "v3" }) { // ad: "gelistirme/kargo" | "holdout/otopark"
   const kok = new URL(`../${ad}/`, import.meta.url);
   const { SOZLESME, SPEC, KURALLAR, HATALAR } = await import(new URL("sozlesme.mjs", kok));
   const { yakalayici } = await import(new URL("adaptor.mjs", kok));
   const dosya = new URL("uygulama.mjs", kok).pathname;
-  const r = await hibritDeney3({ spec: SPEC, kurallar: KURALLAR, yakala: yakalayici(new Set(HATALAR)), temizYakala: yakalayici(new Set()), sozlesme: SOZLESME,
+  const r = await (motor === "v4" ? hibritDeney4 : hibritDeney3)({ spec: SPEC, kurallar: KURALLAR, yakala: yakalayici(new Set(HATALAR)), temizYakala: yakalayici(new Set()), sozlesme: SOZLESME,
     astDosyalari: [dosya], kapsamFiltre: [`${ad}/uygulama`], mod, istemci, butce, hafiza, hafizaAcik, hafizayaYaz, sunucuPid,
     specOzellikleri: [...new Set(Object.values(SPEC.islemler).flatMap((x) => x.ozellikler || []))], tohum });
   // tekli ekleme
