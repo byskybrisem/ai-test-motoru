@@ -17,14 +17,26 @@ export async function modelBaglan(url = "http://127.0.0.1:8081/v1", { zamanAsimi
   return { kok, model, zamanAsimiMs, cagrilar: [] };
 }
 
+// Model çıktısından JSON dizisini çıkarır. Dizi yarıda kesildiyse tamamlanmış nesneleri kurtarır.
 function jsonDiziCikar(metin) {
-  const s = metin.indexOf("["), e = metin.lastIndexOf("]");
-  if (s < 0 || e <= s) return null;
-  try { const d = JSON.parse(metin.slice(s, e + 1)); return Array.isArray(d) ? d : null; } catch { return null; }
+  const s = metin.indexOf("[");
+  if (s < 0) return { dizi: null, kurtarildi: false };
+  const e = metin.lastIndexOf("]");
+  if (e > s) { try { const d = JSON.parse(metin.slice(s, e + 1)); if (Array.isArray(d)) return { dizi: d, kurtarildi: false }; } catch {} }
+  const nesneler = []; let derin = 0, bas = -1, tirnak = false, kac = false;
+  for (let i = s + 1; i < metin.length; i++) {
+    const c = metin[i];
+    if (tirnak) { if (kac) kac = false; else if (c === "\\") kac = true; else if (c === '"') tirnak = false; continue; }
+    if (c === '"') tirnak = true;
+    else if (c === "{") { if (derin === 0) bas = i; derin++; }
+    else if (c === "}") { derin--; if (derin === 0 && bas >= 0) { try { nesneler.push(JSON.parse(metin.slice(bas, i + 1))); } catch {} bas = -1; } }
+  }
+  return { dizi: nesneler, kurtarildi: true };
 }
 
 // istem: { sistem, kullanici }; dogrula(senaryo) -> hata metni | null
-export async function senaryoOner(istemci, istem, dogrula, { sicaklik = 0.2, tohum = 7, maksToken = 1500 } = {}) {
+// duzelt (isteğe bağlı): yalnız yapısal onarım (ör. dizi verilmişse nesneye sarmak). Kaç senaryonun onarıldığı kaydedilir.
+export async function senaryoOner(istemci, istem, dogrula, { sicaklik = 0.2, tohum = 7, maksToken = 2500, duzelt = null } = {}) {
   const t0 = performance.now();
   const kayit = { no: istemci.cagrilar.length + 1, model: istemci.model, baslangic: new Date().toISOString() };
   try {
@@ -40,10 +52,16 @@ export async function senaryoOner(istemci, istem, dogrula, { sicaklik = 0.2, toh
     kayit.istemToken = j?.usage?.prompt_tokens ?? null;
     kayit.yanitToken = j?.usage?.completion_tokens ?? null;
     kayit.hamCikti = ham;
-    const dizi = jsonDiziCikar(ham) || [];
-    const gecerli = [], reddedilen = [];
-    for (const s of dizi) { const h = dogrula(s); if (h) reddedilen.push({ senaryo: s, neden: h }); else gecerli.push(s); }
-    kayit.onerilen = dizi.length; kayit.gecerli = gecerli.length; kayit.reddedilen = reddedilen;
+    kayit.bitisNedeni = j?.choices?.[0]?.finish_reason ?? null;
+    const { dizi, kurtarildi } = jsonDiziCikar(ham);
+    kayit.kismiKurtarma = kurtarildi;
+    const gecerli = [], reddedilen = []; let onarilan = 0;
+    for (const ham of dizi || []) {
+      let s = ham;
+      if (duzelt) { const d = duzelt(structuredClone(ham)); if (JSON.stringify(d) !== JSON.stringify(ham)) onarilan++; s = d; }
+      const h = dogrula(s); if (h) reddedilen.push({ senaryo: ham, neden: h }); else gecerli.push(s);
+    }
+    kayit.onerilen = (dizi || []).length; kayit.yapisalOnarim = onarilan; kayit.gecerli = gecerli.length; kayit.reddedilen = reddedilen;
     istemci.cagrilar.push(kayit);
     return gecerli;
   } catch (e) {

@@ -82,3 +82,21 @@ test("tekrarlar birleşir", async () => {
   const b = birlestir([{ no: 1, sonuc: "hata", islem: "a", kuralKaynagi: "k" }, { no: 2, sonuc: "hata", islem: "a", kuralKaynagi: "k" }, { no: 3, sonuc: "gecti", islem: "a" }]);
   assert.equal(b.length, 1); assert.equal(b[0].tekrarSayisi, 2);
 });
+
+test("yarıda kesilen model çıktısından tamamlanmış öneriler kurtarılır", async () => {
+  const http = await import("node:http");
+  const sunucu = http.createServer((req, res) => {
+    res.setHeader("content-type", "application/json");
+    if (req.url === "/v1/models") return res.end(JSON.stringify({ data: [{ id: "m" }] }));
+    let g = ""; req.on("data", (c) => (g += c)); req.on("end", () => res.end(JSON.stringify({ choices: [{ finish_reason: "length", message: { content: '```json\n[{"islem":"indirim","girdi":{"tutar":100}},{"islem":"kargo","girdi":{"tut' } }] })));
+  });
+  await new Promise((r) => sunucu.listen(0, "127.0.0.1", r));
+  try {
+    const { modelBaglan, senaryoOner } = await import("../src/hibrit/model.mjs");
+    const ist = await modelBaglan(`http://127.0.0.1:${sunucu.address().port}/v1`);
+    const s = await senaryoOner(ist, { sistem: "", kullanici: "" }, () => null);
+    assert.equal(s.length, 1);
+    assert.equal(ist.cagrilar[0].kismiKurtarma, true);
+    assert.equal(ist.cagrilar[0].bitisNedeni, "length");
+  } finally { sunucu.close(); }
+});

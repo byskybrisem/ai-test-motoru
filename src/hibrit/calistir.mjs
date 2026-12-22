@@ -30,15 +30,21 @@ export async function calistir({ kurallarYolu, senaryoYolu, cikti, hedef, secici
     try {
       istemci = await modelBaglan(modelUrl || "http://127.0.0.1:8081/v1");
       for (const istem of ist.istemler()) {
-        const gelen = await senaryoOner(istemci, istem, ist.dogrula);
+        const gelen = await senaryoOner(istemci, istem, ist.dogrula, { duzelt: ist.duzelt || null });
         const cagriNo = istemci.cagrilar.length;
         for (const [i, s] of gelen.entries()) senaryolar.push({ ...s, ad: s.ad || `model-${cagriNo}-${i + 1}`, kaynak: "model", cagriNo });
       }
       if (!senaryolar.length) modelHatasi = "model geçerli senaryo üretmedi";
     } catch (e) { modelHatasi = e.message; }
   }
+  // Modelin aynı işlem için aynı girdiyi tekrar önerdiği senaryolar bir kez koşulur.
+  let tekrarOneri = 0;
   if (senaryolar.length) {
-    asama.oneri = { mod: "canli-yerel-model", canliAI: true, ...cagriOzeti(istemci), senaryo: senaryolar.length, sureMs: sure(t) };
+    const gorulen = new Set();
+    senaryolar = senaryolar.filter((s) => { const k = s.islem + "\u0000" + JSON.stringify(s.girdi); if (gorulen.has(k)) { tekrarOneri++; return false; } gorulen.add(k); return true; });
+  }
+  if (senaryolar.length) {
+    asama.oneri = { mod: "canli-yerel-model", canliAI: true, ...cagriOzeti(istemci), tekrarOneriAtildi: tekrarOneri, senaryo: senaryolar.length, sureMs: sure(t) };
     writeFileSync(`${cikti}/model-cagrilari.json`, JSON.stringify(istemci.cagrilar, null, 2));
   } else if (senaryoYolu) {
     const fixture = JSON.parse(readFileSync(senaryoYolu, "utf8"));
