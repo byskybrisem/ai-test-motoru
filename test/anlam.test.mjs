@@ -144,3 +144,15 @@ test("girdiye dair koşul parçası ve kod bloğu/komut satırı kural sayılmaz
   const sahte = { kaynaklar: [{ dosya: "README.md", bas: 1, son: 3, tur: "belge", metin: "```sh\nnode src/cli.js price 5 # members get 5% off\n```" }, { dosya: "README.md", bas: 5, son: 5, tur: "belge", metin: "Run node src/cli.js memberPrice 80 to see 5% off." }] };
   assert.equal(kuralCumleleri(sahte, FN, 3).length, 0);
 });
+
+test("başka fonksiyonun paragrafı seçilmez; belgelenmiş terimin yanlış yazımı reddedilir", () => {
+  const d = mkdtempSync(join(tmpdir(), "anlam-terim-")); mkdirSync(join(d, "src"));
+  writeFileSync(join(d, "README.md"), "# Board\n\n`startJob` moves an idle job to \"in progress\". Only idle jobs can be started.\n\n`stopJob` stops a job that is \"in progress\"; idle jobs cannot be stopped.\n");
+  writeFileSync(join(d, "src", "jobs.js"), "export function startJob(job) { return job; }\nexport function stopJob(job) { return job; }\n");
+  const stop = { ad: "stopJob", dosya: "src/jobs.js", satir: 2, params: [{ ad: "job" }], jsdoc: [], parametreAlanlari: { job: ["state"] } };
+  const dl = dilimKur(d, stop, { parcalar: belgeParcalari(d, ["README.md"]), testler: [] });
+  const k = kuralCumleleri(dl, stop, 5, ["startJob", "stopJob"]);
+  assert.ok(k.length > 0 && !k.some((x) => /started/.test(x.cumle)));
+  const r = adaylariDenetle(d, stop, dl, ["startJob"], JSON.stringify({ tests: [{ input: { job: { state: "inprogress" } }, expect: { kind: "returns" }, certain: true }] }), k[0]);
+  assert.equal(r.sayac.gecersizGirdi, 1);
+});

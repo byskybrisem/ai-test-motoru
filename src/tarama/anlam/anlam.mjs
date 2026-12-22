@@ -66,7 +66,8 @@ export function kuralCumleleri(dilim, fn, enFazla = 3, digerAdlar = []) {
     const satirlar = k.metin.split("\n");
     const duz = satirlar.map((x) => x.replace(/^\s*(\/\/+|\/?\*+\/?|#+|[-*+]\s)\s?/, "")).join(" ").replace(/\s+/g, " ");
     const cumleler = duz.split(/(?<=[.;!?])\s+(?=[A-Z`"(])/).map((c) => c.trim()).filter((c) => c.length >= 15 && c.length <= 320);
-    const paragrafAdli = normal(duz).includes(fn.ad.toLowerCase());
+    const paragrafAdli = new RegExp(`\\b${fn.ad.toLowerCase()}\\b`).test(normal(duz));
+    if (k.tur === "belge" && !paragrafAdli && digerAdlar.some((d) => d !== fn.ad && new RegExp(`\\b${d.toLowerCase()}\\b`).test(normal(duz)))) continue;
     for (const c of cumleler) {
       const q = normal(c);
       const adli = new RegExp(`\\b${fn.ad.toLowerCase()}\\b`).test(q), soz = sozcuk.filter((w) => q.includes(w)).length;
@@ -154,6 +155,12 @@ export function adaylariDenetle(kok, fn, dilim, kardesler, ham, sabitCumle = nul
     if (duzeltme.length) sayac.duzeltilen = (sayac.duzeltilen || 0) + 1;
     const nesneParam = ad.filter((p, i) => fn.params[i]?.desen || fn.parametreAlanlari?.[p]?.length);
     if (nesneParam.some((p) => { const v = t.input[p]; return !(v && typeof v === "object") ; })) { red("alan kullanılan parametreye nesne olmayan girdi", "gecersizGirdi"); continue; }
+    // Belgelenmiş terim (tırnak içindeki ya da kod biçimli sözcük) yanlış yazılmışsa girdi geçersiz: "inprogress" ≠ "in progress"
+    const terimler = [...String(dilim.metin).matchAll(/["“`']([^"”`'\n]{2,40})["”`']/g)].map((m) => m[1]);
+    const sik = (x) => String(x).toLowerCase().replace(/[\s_\-]+/g, "");
+    const yanlis = []; const tara2 = (v) => { if (typeof v === "string") { const e = terimler.find((tm) => sik(tm) === sik(v) && tm !== v); if (e) yanlis.push(`${v}→${e}`); } else if (v && typeof v === "object") Object.values(v).forEach(tara2); };
+    tara2(t.input); if (Array.isArray(t.before)) t.before.forEach((b) => tara2(b?.input));
+    if (yanlis.length) { red("belgelenmiş terim yanlış yazılmış: " + yanlis.slice(0, 2).join(", "), "gecersizGirdi"); continue; }
     const oncesi = Array.isArray(t.before) ? t.before.slice(0, 3) : [];
     if (oncesi.some((b) => !kardesler.includes(b?.call) || !b.input || typeof b.input !== "object")) { red("geçersiz önceki adım", "gecersizGirdi"); continue; }
     const kaynakMetni = a.kaynak.metin; const q = normal(t.quote);
