@@ -63,16 +63,19 @@ export function kuralCumleleri(dilim, fn, enFazla = 3, digerAdlar = []) {
   const out = [];
   for (const k of dilim.kaynaklar) {
     if (k.tur === "test" || /^\s*```/.test(k.metin)) continue;
-    const satirlar = k.metin.split("\n");
+    const satirlar = k.metin.split("\n").filter((x) => !/^\s*\|/.test(x) && !/^\s*[-:| ]{3,}$/.test(x));
     const duz = satirlar.map((x) => x.replace(/^\s*(\/\/+|\/?\*+\/?|#+|[-*+]\s)\s?/, "")).join(" ").replace(/\s+/g, " ");
     const cumleler = duz.split(/(?<=[.;!?])\s+(?=[A-Z`"(])/).map((c) => c.trim()).filter((c) => c.length >= 15 && c.length <= 320);
     const paragrafAdli = new RegExp(`\\b${fn.ad.toLowerCase()}\\b`).test(normal(duz));
     if (k.tur === "belge" && !paragrafAdli && digerAdlar.some((d) => d !== fn.ad && new RegExp(`\\b${d.toLowerCase()}\\b`).test(normal(duz)))) continue;
     for (const c of cumleler) {
       const q = normal(c);
-      const adli = new RegExp(`\\b${fn.ad.toLowerCase()}\\b`).test(q), soz = sozcuk.filter((w) => q.includes(w)).length;
+      const kisaAd = fn.ad.length < 4;
+      const adli = kisaAd ? new RegExp("`" + fn.ad.toLowerCase() + "(\\(|`)").test(c.toLowerCase()) : new RegExp(`\\b${fn.ad.toLowerCase()}\\b`).test(q), soz = sozcuk.filter((w) => q.includes(w)).length;
       if (!adli && digerAdlar.some((d) => d !== fn.ad && new RegExp(`\\b${d.toLowerCase()}\\b`).test(q))) continue;
-      if (/```|<<|\bnode\s+\S+\.(c|m)?js\b|^\s*[$>]/.test(c) || (c.replace(/[A-Za-z\s]/g, "").length / c.length) > 0.3) continue;
+      if (/```|<<|\||\bnode\s+\S+\.(c|m)?js\b|^\s*[$>]/.test(c) || (c.replace(/[A-Za-z\s]/g, "").length / c.length) > 0.3) continue;
+      // Ad yalnız virgüllü bir ad listesinde geçiyorsa (komut/işlem listesi) bu bir kural cümlesi değildir
+      if (new RegExp(`(^|,\\s*)\`?${fn.ad.toLowerCase()}\`?\\s*(,|$)`).test(q) && (q.match(/,/g) || []).length >= 2) continue;
       const kural = KURAL.test(c) || /%|\d|\b(off|discount\w*|costs?|pays?|fee|fees|charged?|price|free|late|early|days?|minutes?|hours?|percent|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|half|fourteen)\b/i.test(c);
       if (!kural) continue;
       const puan = (adli ? 6 : 0) + soz * 2 + (k.tur === "yorum" ? 5 : 0) + (paragrafAdli ? 3 : 0) + (/\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|half|fourteen)\b/i.test(c) ? 1 : 0);

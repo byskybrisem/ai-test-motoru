@@ -156,3 +156,11 @@ test("başka fonksiyonun paragrafı seçilmez; belgelenmiş terimin yanlış yaz
   const r = adaylariDenetle(d, stop, dl, ["startJob"], JSON.stringify({ tests: [{ input: { job: { state: "inprogress" } }, expect: { kind: "returns" }, certain: true }] }), k[0]);
   assert.equal(r.sayac.gecersizGirdi, 1);
 });
+
+test("tablo satırı ve ad listesi kural sayılmaz; kısa adlar yalnız kod biçimiyle eşleşir", () => {
+  const dl = { kaynaklar: [{ dosya: "R.md", bas: 1, son: 4, tur: "belge", metin: "Commands: calendar, conflicts, openings, utilization.\n| openings | needs a bounded interval of at most 5 days |\nUse `id(value)` to build an id; it returns the id at most once.\nEvery id is checked at most once per day." }] };
+  const ac = kuralCumleleri(dl, { ad: "openings", params: [{ ad: "entries" }] }, 3, ["openings", "id"]);
+  assert.equal(ac.length, 0);
+  const kisa = kuralCumleleri(dl, { ad: "id", params: [{ ad: "value" }] }, 3, ["openings", "id"]);
+  assert.ok(kisa.some((x) => x.cumle.startsWith("Use `id(value)`")));
+});
