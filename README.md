@@ -1,5 +1,7 @@
 # AI test kullanıcıları: test motoru (ilk sürüm)
 
+[İki ZIP arasında değişiklik denetimi](docs/change-evidence.md)
+
 [ZIP ve kaynak taraması, yerel model ve sürüm karşılaştırması](docs/sema-taramasi.md)
 [Referanssız denetimler, işlem örnekleri ve kanıt sınırları](docs/bagimsiz-denetimler.md)
 

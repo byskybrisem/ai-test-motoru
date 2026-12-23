@@ -28,7 +28,7 @@ node cli.mjs scan uygulama.zip --sema-url http://127.0.0.1:8081/v1 --sema-cagri 
 
 Çevrimdışı çalışmada iki ayrı oturuma yalnız `kesif/contracts.json` verin. Her oturumdan JSON dizisi alın. Her elemanda kaynakla birebir aynı `hash` ve `policy`, çıktı adı ile formül metnini eşleyen `rules` nesnesi ve isteğe bağlı kısmi girdi nesnelerinden oluşan `probes` dizisi bulunur. Model çalıştırma süresi bu modda tarama süresine dahil olmaz. Ayrı dosya yolları modellerin bağımsızlığını garanti etmez.
 
-Yerel mod OpenAI uyumlu sohbet uç noktasını iki bağımsız istemle çağırır. Aynı model iki kez yanılabilir. Model kurulumu, indirme ve harici API anahtarı gerekmeden deterministik tarama kullanılabilir. Yerel uç nokta açıkça seçildiğinde yalnız çıkarılan sözleşme gönderilir. Güvenilir ve dışarı veri göndermeyen bir sunucu kullanın. Model hata verirse biçim ve tip denetimi sürer.
+Yerel mod OpenAI uyumlu sohbet uç noktasını iki bağımsız istemle çağırır. Aynı model iki kez yanılabilir. Model kurulumu, indirme ve harici API anahtarı gerekmeden deterministik tarama kullanılabilir. Yerel uç nokta açıkça seçildiğinde çıkarılan sözleşme ve sınırlı kaynak kodu bağlamı gönderilir. Güvenilir ve dışarı veri göndermeyen bir sunucu kullanın. Model hata verirse biçim ve tip denetimi sürer.
 
 Formül dili yalnız girdi isimleri, tamsayı ve mantıksal sabitler, dört işlem, kalan, karşılaştırma, mantıksal işlemler ve `min max abs floor ceil round choose daysBetween` çağrılarını destekler. Yuvarlama yarımda sıfırdan uzağa yapılır. Gün farkı UTC takvim tarihlerine dayanır. En az üç farklı girdide iki türetme aynı sonuçları vermeli ve beklenen değer en az bir kez değişmelidir. Bir ara işlem geçersizse o alan için çekimser kalınır.
 
