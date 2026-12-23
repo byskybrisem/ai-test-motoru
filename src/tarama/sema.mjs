@@ -43,7 +43,9 @@ export function semaBul(sf) {
       const line = n => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line+1;
       const contract = {title:p.title ? literal(p.title) : "",policy,inputs,outputs};
       const hash = createHash("sha256").update(JSON.stringify(contract)).digest("hex");
-      result.push({modul:sf.fileName,method,line:line(node),source:line(p[doc]),hash,contract});
+      const positions = field => Object.fromEntries(Object.entries(fields(p[field])).map(([k,v])=>[k,line(v)]));
+      result.push({modul:sf.fileName,method,line:line(node),source:line(p[doc]),hash,contract,
+        positions:{inputs:positions(src),outputs:positions(dst)}});
     } catch { /* computed or ambiguous metadata is not a contract */ }
   }
   return result;

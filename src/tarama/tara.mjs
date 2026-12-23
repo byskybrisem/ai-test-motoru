@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { discover, transactions } from "./transaction.mjs";
 import { roundTrips } from "./roundtrip.mjs";
 import { schemaTests } from "./sema-test.mjs";
@@ -40,8 +41,15 @@ async function testleriCalistir(kok, testler) {
   if (r.calismadi) return { durum: "çalıştırılmadı", neden: r.neden };
   const out = r.stdout || ""; const say = (k) => Number((out.match(new RegExp(`^# ${k} (\\d+)`, "m")) || [])[1] ?? NaN);
   const basarisiz = [...out.matchAll(/^\s*not ok \d+ - (.+)$/gm)].map((m) => m[1]).filter((x) => !/^\//.test(x)).slice(0, 50);
+  const failures = [];
+  for (const match of out.matchAll(/^not ok \d+ - ([^\n]+)\n  ---\n([\s\S]*?)^  \.\.\.$/gm)) {
+    const lines=match[2].replaceAll(kok+"/","").split("\n");
+    const evidence=lines.filter(line=>/^  (location|failureType|code|name|expected|actual|operator): /.test(line));
+    if (evidence.includes("  code: 'ERR_ASSERTION'") && evidence.some(x=>x.startsWith("  location: ")))
+      failures.push({name:match[1],evidence});
+  }
   const izin = /ERR_ACCESS_DENIED/.test(out + r.stderr);
-  return { durum: r.zamanAsimi ? "zaman aşımı" : "çalıştı", dosyalar: js, gecen: say("pass"), kalan: say("fail"), basarisiz, izinEngeli: izin, sureMs: r.sureMs, ciktiOzeti: out.slice(-1500) };
+  return { durum: r.zamanAsimi ? "zaman aşımı" : "çalıştı", dosyalar: js, failures, exit:r.kod, gecen: say("pass"), kalan: say("fail"), basarisiz, izinEngeli: izin, sureMs: r.sureMs, ciktiOzeti: out.slice(-1500) };
 }
 
 async function komutlariCalistir(kok, komutlar, dosyalar) {
@@ -228,7 +236,12 @@ export async function tara(girdiYolu, o = {}) {
   const tk = tekrarGorev.length ? await cagrilariYurut(g.kok, tekrarGorev.map(({ _c, ...x }) => x)) : { sonuc: [] };
   hataGrup.forEach((gr, i) => {
     const r = tk.sonuc?.[i]; const d = r ? denetle(tekrarGorev[i]._c.s, gr.karsiOrnek.girdi, r) : [];
-    const ayni = d.some((y) => y.karar === "hata" && y.tur === gr.tur);
+    const example = gr.karsiOrnek;
+    const same = check => check.karar === "hata" && check.tur === gr.tur &&
+      (check.ozellik ?? null) === gr.ozellik && isDeepStrictEqual(check.beklenen,example.beklenen) &&
+      isDeepStrictEqual(check.gozlenen,example.gozlenen);
+    const second = yr.sonuc?.[example.no]?.ikinci;
+    const ayni = d.some(same) && second && denetle(tekrarGorev[i]._c.s,example.girdi,second).some(same);
     const tekrar = ayni ? 3 : 2; const aiYalniz = gr.ornekler.filter((x) => x.karar === "hata").every((x) => x.kaynak === "ai");
     const kayit = { fonksiyon: gr.fonksiyon, dosya: gr.modul, kodSatiri: gr.kodSatiri, denetim: gr.tur, ozellik: gr.ozellik, belgeKaynagi: gr.kaynak, karsiOrnek: { girdi: gr.karsiOrnek.girdi, beklenen: gr.karsiOrnek.beklenen, gozlenen: gr.karsiOrnek.gozlenen, hataYeri: gr.karsiOrnek.yer, neden: gr.karsiOrnek.neden, kategori: gr.karsiOrnek.kategori }, hataliSenaryo: gr.kararlar.hata, belirsizSenaryo: gr.kararlar.belirsiz, yenidenUretim: `${tekrar}/3`, yalnizAiGirdisi: aiYalniz, digerOrnekler: gr.ornekler.filter((x) => x.karar === "hata").slice(1, 6).map((x) => ({ girdi: x.girdi, beklenen: x.beklenen, gozlenen: x.gozlenen })) };
     const contract = tekrarGorev[i]._c.s;
@@ -241,8 +254,21 @@ export async function tara(girdiYolu, o = {}) {
   for (const gr of gruplar.values()) if (gr.kararlar.hata === 0) supheli.push({ fonksiyon: gr.fonksiyon, dosya: gr.modul, denetim: gr.tur, neden: gr.ornekler[0].neden, belirsizSenaryo: gr.kararlar.belirsiz, ornek: { girdi: gr.ornekler[0].girdi, beklenen: gr.ornekler[0].beklenen, gozlenen: gr.ornekler[0].gozlenen } });
   asama.denetimMs = sure(t);
   if (anlam) await anlamYurut(g.kok, calisir, anlam, kayitlar, bulgular, supheli, o, asama);
-  t = Date.now(); const testler = await testleriCalistir(g.kok, k.testler); asama.testMs = sure(t);
-  if (testler.kalan > 0 && !testler.izinEngeli) for (const ad of testler.basarisiz) bulgular.push({ denetim: "mevcutTest", fonksiyon: null, dosya: testler.dosyalar.join(", "), ozellik: "projenin kendi testi: " + ad, kokNedenIddiasi: "projenin kendi testi başarısız", yenidenUretim: "1/1", karsiOrnek: null });
+  t = Date.now();
+  const testler = await testleriCalistir(g.kok,k.testler);
+  if (testler.kalan > 0 && !testler.izinEngeli) {
+    const replay = await testleriCalistir(g.kok,k.testler);
+    for (const ad of testler.basarisiz) {
+      const failures = testler.failures.filter(f=>f.name===ad);
+      const same = failures.length===1 && [testler,replay].every(r=>r.exit===1 && r.durum==="çalıştı" &&
+        !r.izinEngeli && r.failures.some(f=>isDeepStrictEqual(f,failures[0])));
+      (same ? bulgular : supheli).push({denetim:"mevcutTest",fonksiyon:null,dosya:testler.dosyalar.join(", "),
+        ozellik:"projenin kendi testi: "+ad, kanit:failures[0]?.evidence,
+        kokNedenIddiasi:same?"Aynı test beklentisi iki ayrı süreçte bozuldu":"Tekrarlanabilir beklenti ihlali doğrulanamadı",
+        yenidenUretim:same?"2/2":"1/2",karsiOrnek:null});
+    }
+  }
+  asama.testMs = sure(t);
   t = Date.now(); const komutlar = await komutlariCalistir(g.kok, k.komutlar, g.dosyalar); asama.komutMs = sure(t);
   for (const c of komutlar) if (c.durum === "başarısız" || c.durum === "zaman aşımı") (c.yerliHata ? bulgular : supheli).push({ denetim: "belgeliKomut", dosya: c.dosya, belgeSatiri: c.satir, komut: c.komut, cikisKodu: c.cikisKodu, stderr: c.stderr, yenidenUretim: "1/1", kokNedenIddiasi: c.yerliHata ? "belgedeki örnek komut yakalanmamış çalışma zamanı hatasıyla çöktü" : "belgedeki örnek komut sıfır dışı çıkış kodu verdi" });
   t = Date.now();

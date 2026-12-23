@@ -1,9 +1,10 @@
+import { infer, boundaries, evaluate } from "./invariant.mjs";
 import { agree, planner } from "./sema-plan.mjs";
 import { cagrilariYurut } from "./kum-havuzu.mjs";
 import { isDeepStrictEqual } from "node:util";
 
 // Memory only changes ordering of general transformations. It cannot supply a verdict.
-export function probes(inputs, plans, limit, weights = {}) {
+export function probes(inputs, plans, limit, weights = {}, properties = []) {
   const fields = Object.entries(inputs);
   const seed = Object.fromEntries(fields.map(([k,x]) => [k,x.example]));
   const rows = [], seen = new Set();
@@ -12,6 +13,7 @@ export function probes(inputs, plans, limit, weights = {}) {
     if (!seen.has(id)) { seen.add(id); rows.push({k,g}); }
   }
   add("sema.ornek",{});
+  for (const patch of boundaries(properties,inputs,seed)) add("sema.boundary",patch);
   for (const plan of plans) for (const patch of plan?.probes ?? []) add("sema.model",patch);
   const variants = [];
   for (const [k,x] of fields) {
@@ -31,9 +33,9 @@ export function probes(inputs, plans, limit, weights = {}) {
 function stable(r) {
   return r?.tur === "object" && r.ikinci?.tur === "object" && !!r.donus && isDeepStrictEqual(r.donus,r.ikinci.donus);
 }
-function checks(schema,rules,index,r) {
+function checks(schema,rules,index,r,properties,input) {
   if (!stable(r)) return [];
-  const out = [];
+  const out = evaluate(properties,input,r.donus);
   for (const [key,field] of Object.entries(schema.contract.outputs)) {
     const got = r.donus[key];
     if (field.required === true && !Object.hasOwn(r.donus,key)) {
@@ -56,7 +58,7 @@ function checks(schema,rules,index,r) {
   return out;
 }
 export async function schemaTests(root,schemas,budget,options,weights,records,confirmed,review,counts) {
-  const stats = {total:schemas.length,called:0,tests:0,stable:0,fields:0,compared:0,modelTests:0,
+  const stats = {invariants:0,invariantTests:0,total:schemas.length,called:0,tests:0,stable:0,fields:0,compared:0,modelTests:0,
     calls:0,modelMs:0,tokens:0,invalid:0,acceptedPlans:0,confirmed:0,candidates:0,workers:0};
   const pair = planner(options,stats);
   const batch = [];
@@ -65,11 +67,13 @@ export async function schemaTests(root,schemas,budget,options,weights,records,co
     if (!limit) break;
     const plans = await pair(schema);
     stats.acceptedPlans += plans.filter(Boolean).length;
-    const rows = probes(schema.contract.inputs,plans,limit,weights);
+    const properties = infer(schema.contract);
+    stats.invariants += properties.length;
+    const rows = probes(schema.contract.inputs,plans,limit,weights,properties);
     const rules = agree(plans[0],plans[1],rows);
     stats.fields += rules.size;
     stats.called++;
-    rows.forEach(({k,g},index) => batch.push({schema,k,g,index,rules,
+    rows.forEach(({k,g},index) => batch.push({schema,k,g,index,rules,properties,
       task:{modul:schema.modul,fonksiyon:"default",method:schema.method,argumanlar:[g]}}));
   }
   stats.tests = batch.length;
@@ -77,7 +81,8 @@ export async function schemaTests(root,schemas,budget,options,weights,records,co
   stats.workers += first.surecSayisi || 0;
   const failures = new Map();
   for (const [n,x] of batch.entries()) {
-    const r = first.sonuc?.[n], tests = checks(x.schema,x.rules,x.index,r);
+    const r = first.sonuc?.[n], tests = checks(x.schema,x.rules,x.index,r,x.properties,x.g);
+    if (tests.some(t=>t.invariant)) stats.invariantTests++;
     if (stable(r)) stats.stable++;
     if (tests.length) stats.compared++;
     if (tests.some(t=>t.formulas)) stats.modelTests++;
@@ -102,9 +107,13 @@ export async function schemaTests(root,schemas,budget,options,weights,records,co
       reproduced = stable(rerun.sonuc?.[0]) && isDeepStrictEqual(r.donus,rerun.sonuc[0].donus);
     }
     const proven = reproduced && !t.formulas;
+    const kind = t.invariant?.kind;
+    const contractEvidence = kind ? {rule:t.invariant,endpoints:t.endpoints,positions:s.positions,
+      input:s.contract.inputs[t.invariant.limit],output:s.contract.outputs[t.key]} : undefined;
     const reason = !reproduced ? "Bağımsız tekrarı yok" : !proven ? "İki türetme uyuştu. İş kuralının yorumu bağımsız onay bekliyor." : "Açık çıktı şemasıyla çelişki";
     const finding = {dosya:s.modul,kodSatiri:s.line,fonksiyon:"default."+s.method,alan:t.key,
-      denetim:t.formulas ? "semaModel" : "semaTip",belgeKaynagi:{dosya:s.modul,satir:s.source},
+      denetim:kind ? "invariant."+kind : t.formulas ? "semaModel" : "semaTip",
+      kanit:contractEvidence,belgeKaynagi:{dosya:s.modul,satir:kind==="bounds" ? s.positions.outputs[t.key] : s.source},
       ozellik:s.contract.policy,sozlesme:s.hash,formuller:t.formulas,neden:reason,
       karsiOrnek:{girdi:x.g,beklenen:t.expected,gozlenen:t.got,kategori:x.k},yenidenUretim:reproduced?"4/4":"2/4"};
     (proven ? confirmed : review).push(finding);
