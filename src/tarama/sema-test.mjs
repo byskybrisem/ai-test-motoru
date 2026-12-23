@@ -1,3 +1,4 @@
+import { generate } from "./generate.mjs";
 import { infer, boundaries, evaluate } from "./invariant.mjs";
 import { agree, planner } from "./sema-plan.mjs";
 import { cagrilariYurut } from "./kum-havuzu.mjs";
@@ -65,11 +66,13 @@ export async function schemaTests(root,schemas,budget,options,weights,records,co
   for (const [i,schema] of schemas.entries()) {
     const limit = Math.floor(budget/schemas.length) + Number(i < budget%schemas.length);
     if (!limit) break;
-    const plans = await pair(schema);
+    const plans = await pair(schema,options.graph?.context(schema.modul,schema.line));
     stats.acceptedPlans += plans.filter(Boolean).length;
     const properties = infer(schema.contract);
     stats.invariants += properties.length;
-    const rows = probes(schema.contract.inputs,plans,limit,weights,properties);
+    const anchors = probes(schema.contract.inputs,plans,limit,weights,properties);
+    const rows = generate(schema,anchors,limit,options.tohum??7,options.graph?.byFile.get(schema.modul)?.constants);
+    stats.generated = (stats.generated??0) + rows.filter(r=>r.k==="fast-check").length;
     const rules = agree(plans[0],plans[1],rows);
     stats.fields += rules.size;
     stats.called++;

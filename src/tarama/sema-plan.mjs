@@ -124,13 +124,15 @@ export function planner(o, stats) {
   const plans = offline ? [load(o.planA),load(o.planB)] : null;
   stats.mod = offline ? "offline" : o.semaUrl ? "yerel" : "deterministik";
   if (o.semaUrl && !/^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):\d{1,5}\/v1\/?$/.test(o.semaUrl)) throw Error("Yalnız yerel model adresi");
-  return async schema => {
+  return async (schema,context) => {
     if (plans) return plans.map(index => validatePlan(index.get(schema.hash),schema));
     if (!o.semaUrl || stats.calls+2 > (o.semaCagri ?? 6)) return [];
+    const payload = JSON.stringify({hash:schema.hash,...schema.contract,context});
+    if (payload.length>8000) { stats.oversize=(stats.oversize??0)+1;return []; }
     const pair = [];
     for (const role of ["Derive direct formulas.", "Independently check boundary cases and reject ambiguous rules."]) {
       stats.calls++;
-      const r = await sohbet({url:o.semaUrl,sistem:prompt+" "+role,istem:JSON.stringify({hash:schema.hash,...schema.contract}),
+      const r = await sohbet({url:o.semaUrl,sistem:prompt+" "+role,istem:payload,
         sema:{type:"object"},maxToken:750,zamanAsimiMs:60000});
       stats.modelMs += r.sureMs;
       stats.tokens += (r.token?.istem || 0)+(r.token?.yanit || 0);

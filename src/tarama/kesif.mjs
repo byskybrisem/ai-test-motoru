@@ -21,7 +21,7 @@ export function kesfet(kok, dosyalar) {
     satirSayisi[TEST.test(f) ? "test" : "kaynak"] += metin.split("\n").filter((s) => s.trim() && !/^\s*(\/\/|\*|\/\*)/.test(s)).length;
     if (TEST.test(f)) continue;
     const sf = ts.createSourceFile(f, metin, ts.ScriptTarget.Latest, true, /x$/.test(f) ? ts.ScriptKind.TSX : undefined);
-    semalar.push(...semaBul(sf));
+    semalar.push(...semaBul(sf,{typed:true}));
     const satir = (n) => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
     if (/process\.argv/.test(metin)) cliAdaylari.push(f);
     const yerel = new Map(); const disa = new Map(); // ad -> düğüm, dışa aktarılan ad -> yerel ad

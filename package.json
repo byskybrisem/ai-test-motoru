@@ -10,6 +10,7 @@
   "license": "UNLICENSED",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
+    "fast-check": "4.11.1",
     "playwright": "^1.66.1"
   },
   "type": "module",

@@ -22,8 +22,8 @@ function literal(n, d=0) {
   if ([ts.SyntaxKind.TrueKeyword, ts.SyntaxKind.FalseKeyword].includes(n.kind)) return n.kind === ts.SyntaxKind.TrueKeyword;
   return Object.fromEntries(Object.entries(fields(n)).map(([k,v]) => [k,literal(v,d+1)]));
 }
-export function semaBul(sf) {
-  if (sf.parseDiagnostics.length || !/\.[cm]?js$/.test(sf.fileName)) return [];
+export function semaBul(sf,{typed=false}={}) {
+  if (sf.parseDiagnostics.length || !(typed ? /\.[cm]?[jt]s$/ : /\.[cm]?js$/).test(sf.fileName)) return [];
   const result = [];
   for (const st of sf.statements) {
     if (!ts.isExportAssignment(st) || st.isExportEquals || !ts.isObjectLiteralExpression(st.expression)) continue;

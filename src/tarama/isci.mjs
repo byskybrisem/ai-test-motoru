@@ -37,7 +37,14 @@ for (const g of gorevler) {
     const target = g.fonksiyon === "default" ? m.default : m[g.fonksiyon];
     const f = !g.method ? target : Object.hasOwn(target, g.method) && typeof target[g.method] === "function" ? target[g.method].bind(target) : null;
     if (typeof f !== "function") { yaz({ no: g.no, yok: true }); continue; }
-    const yaris = (r) => Promise.race([r, new Promise((_, red) => setTimeout(() => red(new Error("__zamanasimi")), 2000))]);
+    const yaris = async r => {
+      let timer;
+      try {
+        return await Promise.race([r,new Promise((_,reject)=>{
+          timer=setTimeout(()=>reject(new Error("__zamanasimi")),2000);
+        })]);
+      } finally { clearTimeout(timer); }
+    };
     // Önceki adımlar (aynı modülden, yapılandırılmış liste): {"__onceki": i} yer tutucusu i. adımın gerçek dönüşüyle değişir
     const yerlestir = (v, onceki) => (v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length === 1 && Number.isInteger(v.__onceki) ? onceki[v.__onceki] : Array.isArray(v) ? v.map((x) => yerlestir(x, onceki)) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, yerlestir(x, onceki)])) : v);
     const kosu = async () => { const onceki = [];
