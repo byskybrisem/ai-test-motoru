@@ -2,6 +2,7 @@
 // Sözdizimi: sayı, "metin", true/false/null, ad (sonuc, onceki, parametre adları), a.b, a[0], izinli fonksiyon çağrısı,
 // ! - (tekli), * / %, + -, < <= > >=, == !=, && (ve), || (veya). Sınırlar: 300 karakter, 120 düğüm, derinlik 24.
 const FONK = {
+  choose: (b, x, y) => typeof b === "boolean" ? (b ? x : y) : NaN,
   len: (x) => (typeof x === "string" || Array.isArray(x) ? x.length : x && typeof x === "object" ? Object.keys(x).length : NaN),
   abs: Math.abs, min: Math.min, max: Math.max, floor: Math.floor, ceil: Math.ceil, round: Math.round,
   has: (x, v) => (typeof x === "string" ? x.includes(v) : Array.isArray(x) ? x.some((y) => esit(y, v)) : x && typeof x === "object" ? Object.prototype.hasOwnProperty.call(x, v) : false),
@@ -55,7 +56,7 @@ export function ayristir(metin, izinliAdlar = []) {
     if (x.t === "sayi" || x.t === "metin") n = yeni({ t: "lit", v: x.v }, d);
     else if (x.t === "ad" && ["true", "false", "null"].includes(x.v)) n = yeni({ t: "lit", v: x.v === "null" ? null : x.v === "true" }, d);
     else if (x.t === "ad" && bak()?.v === "(") {
-      if (!FONK[x.v]) throw new Error("izinsiz fonksiyon: " + x.v);
+      if (!Object.hasOwn(FONK, x.v)) throw new Error("izinsiz fonksiyon: " + x.v);
       al(); const args = []; if (bak()?.v !== ")") { args.push(veya(d + 1)); while (bak()?.v === ",") { al(); args.push(veya(d + 1)); } } bekle(")");
       n = yeni({ t: "fonk", ad: x.v, args }, d);
     } else if (x.t === "ad") { if (!izin.has(x.v)) throw new Error("bilinmeyen ad: " + x.v); n = yeni({ t: "ad", ad: x.v }, d); }

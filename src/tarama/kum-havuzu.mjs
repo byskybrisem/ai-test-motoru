@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 // Yalıtılmış çalıştırma. Yabancı kod yalnız şu dört kat birlikte varsa çalışır:
 //  1) ağ ad alanı (unshare -n): dış ağ yok   2) Node izin modeli (--permission): yalnız hedef klasörü okunur,
 //     yazma, alt süreç, worker ve yerel eklenti yok   3) prlimit: bellek ve CPU sınırı   4) duvar saati zaman aşımı + SIGKILL.
@@ -40,12 +41,18 @@ export function sandikta({ okunur, argv, stdin = "", cwd, zamanAsimiMs = 15000, 
 export async function cagrilariYurut(kok, gorevler, { parti = 200, zamanAsimiMs = 20000 } = {}) {
   const sonuc = new Array(gorevler.length).fill(null); let i = 0, cagri = 0, sureMs = 0;
   while (i < gorevler.length) {
+    const nonce = randomUUID();
     const dilim = gorevler.slice(i, i + parti).map((g, k) => ({ ...g, no: i + k }));
-    const r = await sandikta({ okunur: [kok, dirname(ISCI)], argv: [ISCI], stdin: JSON.stringify({ kok, gorevler: dilim }), cwd: kok, zamanAsimiMs });
+    const r = await sandikta({ okunur: [kok, dirname(ISCI)], argv: [ISCI], stdin: JSON.stringify({ kok, nonce, gorevler: dilim }), cwd: kok, zamanAsimiMs });
     cagri++; sureMs += r.sureMs || 0;
     if (r.calismadi) return { calismadi: true, neden: r.neden };
     let son = -1;
-    for (const satir of (r.stdout || "").split("\n")) { if (!satir.startsWith("{")) continue; try { const x = JSON.parse(satir); sonuc[x.no] = x; son = Math.max(son, x.no); } catch {} }
+    for (const satir of (r.stdout || "").split("\n")) { if (!satir.startsWith(nonce)) continue;
+      try {
+        const x = JSON.parse(satir.slice(nonce.length));
+        if (x.no !== (son < 0 ? i : son + 1) || x.no >= i + dilim.length) continue;
+        sonuc[x.no] = x; son = x.no;
+      } catch {} }
     if (son < i) { sonuc[i] = { no: i, zamanAsimi: !!r.zamanAsimi, cokme: !r.zamanAsimi, cikisKodu: r.kod, stderr: (r.stderr || "").slice(0, 400) }; i += 1; }
     else i = son + 1;
   }

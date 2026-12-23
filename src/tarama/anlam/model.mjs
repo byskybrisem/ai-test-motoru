@@ -41,7 +41,7 @@ export async function sohbet({ url, sistem, istem, sema, maxToken = 450, tohum =
   if (yol && existsSync(yol)) { try { return { ...JSON.parse(readFileSync(yol, "utf8")), onbellekten: true }; } catch {} }
   const t0 = Date.now(); const ac = new AbortController(); const z = setTimeout(() => ac.abort(), zamanAsimiMs);
   try {
-    const r = await fetch(url.replace(/\/$/, "") + "/chat/completions", { method: "POST", signal: ac.signal, headers: { "content-type": "application/json" }, body: JSON.stringify(govde) });
+    const r = await fetch(url.replace(/\/$/, "") + "/chat/completions", { method: "POST", redirect: "error", signal: ac.signal, headers: { "content-type": "application/json" }, body: JSON.stringify(govde) });
     const j = await r.json();
     const sonuc = { anahtar, sureMs: Date.now() - t0, ham: j.choices?.[0]?.message?.content ?? "", bitis: j.choices?.[0]?.finish_reason ?? null, token: { istem: j.usage?.prompt_tokens ?? null, yanit: j.usage?.completion_tokens ?? null }, model: modelEtiketi };
     if (yol) { mkdirSync(join(onbellek, anahtar.slice(0, 2)), { recursive: true }); writeFileSync(yol, JSON.stringify(sonuc)); }

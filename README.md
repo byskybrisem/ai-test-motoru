@@ -1,5 +1,7 @@
 # AI test kullanıcıları: test motoru (ilk sürüm)
 
+[ZIP ve kaynak taraması, yerel model ve sürüm karşılaştırması](docs/sema-taramasi.md)
+
 Verilen web adresini gerçek bir tarayıcıda 5 kurallı test botuyla oynar, sorunları bulur, ekran görüntülü bir rapor yazar. Oynama kısmında AI yok.
 
 **Botlar:** aceleci (ilk gördüğüne basar), okumayan (en büyük düğmeye basar), meraklı (her şeyi sırayla dener), sabırsız (20 saniye ilerleme yoksa bırakır), rastgele.

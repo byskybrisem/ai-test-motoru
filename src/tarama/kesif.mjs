@@ -1,3 +1,4 @@
+import { semaBul } from "./sema.mjs";
 // Statik keşif (kod çalıştırmaz): package.json, kaynak dosyaları, dışa aktarılan fonksiyonlar (TypeScript AST),
 // parametreler, JSDoc, koddaki karşılaştırma sabitleri (yalnız girdi üretimi ipucu), parametrelerde erişilen alanlar,
 // belgelerdeki işlev imzaları ve komut örnekleri. Her öğe kaynak dosya:satır ile raporlanır.
@@ -14,12 +15,13 @@ export function kesfet(kok, dosyalar) {
   const kod = dosyalar.filter((f) => KOD.has(extname(f)) && !/\.d\.ts$/.test(f));
   const testler = kod.filter((f) => TEST.test(f)), kaynak = kod.filter((f) => !TEST.test(f));
   const belgeler = dosyalar.filter((f) => BELGE.test(f) || /\.md$/i.test(f) && !f.includes("/") );
-  const fonksiyonlar = [], siniflar = [], cliAdaylari = [], satirSayisi = { kaynak: 0, test: 0 };
+  const semalar = [], fonksiyonlar = [], siniflar = [], cliAdaylari = [], satirSayisi = { kaynak: 0, test: 0 };
   for (const f of kod) {
     const metin = readFileSync(join(kok, f), "utf8");
     satirSayisi[TEST.test(f) ? "test" : "kaynak"] += metin.split("\n").filter((s) => s.trim() && !/^\s*(\/\/|\*|\/\*)/.test(s)).length;
     if (TEST.test(f)) continue;
     const sf = ts.createSourceFile(f, metin, ts.ScriptTarget.Latest, true, /x$/.test(f) ? ts.ScriptKind.TSX : undefined);
+    semalar.push(...semaBul(sf));
     const satir = (n) => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
     if (/process\.argv/.test(metin)) cliAdaylari.push(f);
     const yerel = new Map(); const disa = new Map(); // ad -> düğüm, dışa aktarılan ad -> yerel ad
@@ -66,6 +68,6 @@ export function kesfet(kok, dosyalar) {
       if (/\b(all|every|each)\b.*\b(input|inputs|numeric|numbers|arguments|objects|arrays)\b/i.test(s) || /read-only|do not mutate|pure (js )?functions?/i.test(s)) genelIfadeler.push({ metin: s.trim().replace(/^[-*]\s*/, ""), dosya: b, satir: i + 1 });
     });
   }
-  return { paket: paket ? { ad: paket.name, tip: paket.type, main: paket.main, bin: paket.bin, exports: paket.exports ? true : false, testBetigi: paket.scripts?.test || null, bagimliliklar: Object.keys(paket.dependencies || {}).length } : null,
+  return { semalar, paket: paket ? { ad: paket.name, tip: paket.type, main: paket.main, bin: paket.bin, exports: paket.exports ? true : false, testBetigi: paket.scripts?.test || null, bagimliliklar: Object.keys(paket.dependencies || {}).length } : null,
     dosyaSayisi: { toplam: dosyalar.length, kaynak: kaynak.length, test: testler.length, belge: belgeler.length }, satirSayisi, kaynak, testler, belgeler, fonksiyonlar, siniflar, cliAdaylari, belgeImzalari, komutlar, genelIfadeler };
 }

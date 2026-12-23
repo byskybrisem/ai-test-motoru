@@ -19,15 +19,17 @@ const seri = (v, d = 0) => {
 };
 const ac = (v) => (v && typeof v === "object" && v.__tur === "undefined" ? undefined : Array.isArray(v) ? v.map(ac) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, ac(x)])) : v);
 let veri = ""; for await (const c of process.stdin) veri += c;
-const { kok, gorevler } = JSON.parse(veri);
+const { kok, gorevler, nonce } = JSON.parse(veri);
 const moduller = new Map();
-const yaz = (x) => process.stdout.write(JSON.stringify(x) + "\n");
+const emit = process.stdout.write.bind(process.stdout), encode = JSON.stringify;
+const yaz = (x) => emit("\n" + nonce + encode(x) + "\n");
 for (const g of gorevler) {
   const t0 = performance.now();
   try {
     if (!moduller.has(g.modul)) moduller.set(g.modul, await import(pathToFileURL(resolve(kok, g.modul)).href));
     const m = moduller.get(g.modul);
-    const f = g.fonksiyon === "default" ? m.default : m[g.fonksiyon];
+    const target = g.fonksiyon === "default" ? m.default : m[g.fonksiyon];
+    const f = !g.method ? target : Object.hasOwn(target, g.method) && typeof target[g.method] === "function" ? target[g.method].bind(target) : null;
     if (typeof f !== "function") { yaz({ no: g.no, yok: true }); continue; }
     const yaris = (r) => Promise.race([r, new Promise((_, red) => setTimeout(() => red(new Error("__zamanasimi")), 2000))]);
     // Önceki adımlar (aynı modülden, yapılandırılmış liste): {"__onceki": i} yer tutucusu i. adımın gerçek dönüşüyle değişir

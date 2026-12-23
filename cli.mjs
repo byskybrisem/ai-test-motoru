@@ -2,6 +2,7 @@
 // Kullanım: node cli.mjs <adres> [--hedef-tikla "İLK ÜRETİMİ BAŞLAT"] [--hedef-metin "Tebrikler"] [--cikti rapor] [--tarzlar aceleci,merakli]
 //          node cli.mjs scan <proje.zip | klasör> [--cikti dir] [--butce N] [--model-url URL] [--hafiza dosya] [--yalniz-statik]
 import { parseArgs } from "node:util";
+if (process.argv[2] === "compare") { const { compareCli } = await import("./src/tarama/karsilastir.mjs"); compareCli(process.argv.slice(3)); process.exit(process.exitCode ?? 0); }
 if (process.argv[2] === "scan") { const { taraCli } = await import("./src/tarama/tara.mjs"); await taraCli(process.argv.slice(3)); process.exit(process.exitCode ?? 0); }
 const { calistir } = await import("./src/motor.mjs");
 const { raporYaz } = await import("./src/rapor.mjs");
