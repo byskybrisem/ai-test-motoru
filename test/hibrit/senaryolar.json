@@ -1,0 +1,8 @@
+{"etiket":"test fixture","canliAI":false,"senaryolar":[
+ {"islem":"indirim","ad":"eşik","girdi":{"tutar":100}},
+ {"islem":"indirim","ad":"üstü","girdi":{"tutar":150}},
+ {"islem":"kargo","ad":"eşik dahil","girdi":{"tutar":200}},
+ {"islem":"kargo","ad":"altı","girdi":{"tutar":50}},
+ {"islem":"etiket","ad":"şema varsayımı","girdi":{"ad":"kutu"}},
+ {"islem":"yok","ad":"kuralsız","girdi":{}}
+]}

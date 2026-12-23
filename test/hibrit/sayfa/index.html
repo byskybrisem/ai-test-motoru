@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><title>Hibrit katman test sayfası</title></head>
+<body>
+<!-- Uydurma, bilerek iki hatalı mini uygulama. Yalnız hibrit tarayıcı yakalama katmanını sınamak için. -->
+<img src="https://example.invalid/izleyici.png" alt="" width="1" height="1">
+<input id="filter" type="search" placeholder="İşlem ara">
+<ul id="actions"></ul>
+<code id="action-code"></code>
+<form id="runner"><textarea id="payload"></textarea><button type="submit" id="run">Çalıştır</button></form>
+<p id="notice"></p>
+<pre id="result">—</pre>
+<script>
+const islemler = {
+  indirim: { ad: "İndirim hesapla", run: (g) => ({ odenecek: g.tutar > 100 ? Math.round(g.tutar * 90) / 100 : g.tutar, para: "TRY" }) },
+  kargo: { ad: "Kargo ücreti", run: (g) => ({ ucretsiz: g.tutar > 200 }) },
+  etiket: { ad: "Etiket", run: (g) => ({ isim: g.ad.toUpperCase() }) }
+};
+let secili = null;
+const liste = document.getElementById("actions");
+function ciz() {
+  const f = document.getElementById("filter").value.toLowerCase();
+  liste.innerHTML = "";
+  for (const [kod, o] of Object.entries(islemler)) {
+    if (f && !o.ad.toLowerCase().includes(f)) continue; // bilerek yalnız ada göre arar, koda göre değil
+    const li = document.createElement("li"); const b = document.createElement("button"); b.type = "button"; b.textContent = o.ad;
+    b.onclick = () => { secili = kod; document.getElementById("action-code").textContent = kod; };
+    li.append(b); liste.append(li);
+  }
+}
+document.getElementById("filter").addEventListener("input", ciz); ciz();
+document.getElementById("runner").addEventListener("submit", (e) => {
+  e.preventDefault();
+  try { document.getElementById("result").textContent = JSON.stringify(islemler[secili].run(JSON.parse(document.getElementById("payload").value)), null, 2); document.getElementById("notice").textContent = ""; }
+  catch (err) { document.getElementById("notice").textContent = String(err.message); }
+});
+</script>
+</body></html>

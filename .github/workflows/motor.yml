@@ -14,13 +14,23 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - name: Tarama kum havuzu için kullanıcı ad alanını aç (Ubuntu 24.04 AppArmor kısıtı)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - run: npm test
+        env:
+          TARAMA_KUM_ZORUNLU: "1"
       - name: Bilerek hatalı demo uygulamayı test et
         run: |
           npx --yes http-server@14 demo -p 8080 -s &
           for i in $(seq 1 30); do curl -sf http://localhost:8080/ >/dev/null && break; sleep 1; done
           node cli.mjs http://localhost:8080/ --hedef-tikla "İLK ÜRETİMİ BAŞLAT" --cikti rapor-demo
           node test/demo-dogrula.mjs rapor-demo/bulgular.json
+      - name: Hibrit katman - tarayıcı yakalama (kendi sentetik sayfamız)
+        run: |
+          npx --yes http-server@14 test/hibrit/sayfa -p 8090 -s &
+          for i in $(seq 1 30); do curl -sf http://localhost:8090/ >/dev/null && break; sleep 1; done
+          node src/hibrit/calistir.mjs --kurallar test/hibrit/ornek-kurallar.mjs --senaryolar test/hibrit/senaryolar.json --hedef http://localhost:8090/ --cikti rapor-hibrit
+          node test/hibrit/tarayici-dogrula.mjs rapor-hibrit/bulgular.json
       - name: Kapsam testi (doğrulanmış origin dışına çıkmama)
         run: bash test/kapsam-dogrula.sh
       - name: hedefler.json'daki adresleri test et
