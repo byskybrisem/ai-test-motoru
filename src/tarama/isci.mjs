@@ -1,3 +1,4 @@
+import { experiment } from "./transaction-worker.mjs";
 // Kum havuzu içinde çalışan işçi. Görevleri sırayla çalıştırır; her sonucu ayrı JSON satırı olarak hemen yazar,
 // böylece süreç zaman aşımıyla öldürülse bile önceki sonuçlar kalır. Ağ, yazma ve alt süreç izni yoktur.
 import { pathToFileURL } from "node:url";
@@ -28,6 +29,11 @@ for (const g of gorevler) {
   try {
     if (!moduller.has(g.modul)) moduller.set(g.modul, await import(pathToFileURL(resolve(kok, g.modul)).href));
     const m = moduller.get(g.modul);
+    if (g.transaction) {
+      const sample = await experiment(m,g.transaction);
+      yaz({no:g.no,sample});
+      continue;
+    }
     const target = g.fonksiyon === "default" ? m.default : m[g.fonksiyon];
     const f = !g.method ? target : Object.hasOwn(target, g.method) && typeof target[g.method] === "function" ? target[g.method].bind(target) : null;
     if (typeof f !== "function") { yaz({ no: g.no, yok: true }); continue; }

@@ -1,3 +1,5 @@
+import { discover, transactions } from "./transaction.mjs";
+import { roundTrips } from "./roundtrip.mjs";
 import { schemaTests } from "./sema-test.mjs";
 // Otomatik tarama: node cli.mjs scan <proje.zip | klasör> [--cikti dir] [--butce 2000] [--tohum 7]
 //   [--model-url http://127.0.0.1:8081/v1 --ai-cagri 6] [--hafiza h.jsonl [--hafiza-yaz]] [--yalniz-statik]
@@ -159,7 +161,7 @@ export async function tara(girdiYolu, o = {}) {
   });
   const yet = yetenek(); const dinamik = yet.dinamik && !o.yalnizStatik;
   const rapor = { surum: 1, arac: "ai-test-motoru scan (MVP)", tarih: new Date().toISOString(), girdi: { yol: resolve(girdiYolu), tur: g.tur, sha256: g.tur === "zip" ? zipOzeti : null, dosya: g.dosyalar.length, atlanan: g.atlanan, toplamBayt: g.toplamBayt },
-    kapsamSiniri: ["JavaScript (.js/.mjs/.cjs) dışa aktarılan fonksiyonlar; sınıf metotları ve TypeScript yalnız statik", "bağımlılık kurulmaz; node_modules gerektiren modüller yüklenemezse belirsiz kalır", "beklenen değer yalnız belgede açık formül/koşul/tip varsa denetlenir", "kaynak satır kapsamı izin modeli altında ölçülemiyor (V8 kapsamı ve inspector kapalı); fonksiyon kapsamı raporlanır"],
+    kapsamSiniri: ["JavaScript (.js/.mjs/.cjs) dışa aktarılan fonksiyonlar; sınıflarda yalnız belgeli işlem akışları, TypeScript yalnız statik", "bağımlılık kurulmaz; node_modules gerektiren modüller yüklenemezse belirsiz kalır", "beklenen değer yalnız belgede açık formül/koşul/tip varsa denetlenir", "kaynak satır kapsamı izin modeli altında ölçülemiyor (V8 kapsamı ve inspector kapalı); fonksiyon kapsamı raporlanır"],
     yalitim: { ...yet, kullanilan: dinamik ? "dinamik (ağsız ad alanı + Node izin modeli + prlimit + zaman aşımı)" : "yalnız statik", ...(o.yalnizStatik ? { neden: "kullanıcı --yalniz-statik" } : {}) },
     kesif: { semalar:k.semalar, paket: k.paket, dosyaSayisi: k.dosyaSayisi, anlamliSatir: k.satirSayisi, disaAktarilanFonksiyon: k.fonksiyonlar.length, sinif: k.siniflar, cliAdaylari: k.cliAdaylari, belgeImzasi: k.belgeImzalari.length, belgeliKomut: k.komutlar.length, genelKurallar: { tamsayi: genel.tamsayi, negatifDegil: genel.negatifDegil, salt: genel.salt, kaynak: genel.kaynak } },
     sozlesmeler: sozlesmeler.map(({ s }) => ({ fonksiyon: s.fonksiyon, modul: s.modul, kodSatiri: s.kodSatiri, belge: s.belge, params: s.params, onkosullar: s.onkosullar.map((x) => ({ metin: x.metin, kaynak: x.kaynak })), ozellikler: s.ozellikler.map((x) => ({ tur: x.tur, metin: x.metin || (x.tipler ? x.tipler.join("|") : x.deger ?? x.param ?? null), kaynak: x.kaynak })), belirsiz: s.belirsiz })),
@@ -170,8 +172,16 @@ export async function tara(girdiYolu, o = {}) {
   let oncelik = null; if (o.hafiza && existsSync(o.hafiza) && o.hafizaAcik !== false) { oncelik = Object.create(null); for (const s of readFileSync(o.hafiza, "utf8").split("\n").filter(Boolean)) { try { const x = JSON.parse(s); if (typeof x.kategori === "string" && x.kategori.length < 80 && Number.isSafeInteger(x.agirlik) && x.agirlik > 0) oncelik[x.kategori] = Math.min(1000,(oncelik[x.kategori] || 0) + x.agirlik); } catch {} } }
   // Bütçe: JavaScript fonksiyonlarına adil (round-robin) dağıtım
   const calisir = sozlesmeler.filter(({ fn }) => JS.has(extname(fn.dosya)));
-  const semaButce = Math.min(k.semalar.length * 48,Math.round(butce*k.semalar.length/Math.max(1,k.semalar.length+calisir.length)));
-  const kalan = butce-semaButce;
+  t = Date.now();
+  const plans = discover(g.kok,k).slice(0,butce);
+  const tx = await transactions(g.kok,plans);
+  const inverse = await roundTrips(g.kok,k,butce-tx.records.length);
+  const extra = [tx,inverse];
+  const extraCount = tx.records.length + inverse.records.length;
+  const available = butce-extraCount;
+  asama.propertyMs = sure(t);
+  const semaButce = Math.min(k.semalar.length * 48,Math.round(available*k.semalar.length/Math.max(1,k.semalar.length+calisir.length)));
+  const kalan = available-semaButce;
   const kota = calisir.map((_, i) => Math.floor(kalan / Math.max(1, calisir.length)) + (i < kalan % Math.max(1, calisir.length) ? 1 : 0));
   // Anlam katmanı (isteğe bağlı): yerel model belge diliminden aday üretir; adaylar kendi fonksiyonunun kotasından düşülür (toplam bütçe sabit)
   const anlam = (o.anlamModel || o.anlamUrl) ? await anlamAdaylari(g.kok, k, calisir, o, asama) : null;
@@ -238,11 +248,22 @@ export async function tara(girdiYolu, o = {}) {
   t = Date.now();
   const sema = await schemaTests(g.kok,k.semalar,semaButce,o,oncelik,kayitlar,bulgular,supheli,karar);
   asama.semaMs = sure(t);
+  for (const part of extra) {
+    for (const row of part.records) {
+      kayitlar.push({...row,no:kayitlar.length});
+      karar[row.karar]++;
+    }
+    bulgular.push(...part.confirmed);
+    supheli.push(...part.review);
+  }
+  const summary = part => ({tested:part.records.length, confirmed:part.confirmed.length,
+    unknown:part.records.filter(r=>r.karar==="belirsiz").length, workers:part.workers});
+  const properties = {transactions:summary(tx),roundTrips:summary(inverse)};
   // Hafıza yazımı: yalnız kanıtlı bulguların genel kategorisi
   if (o.hafiza && o.hafizaYaz) { mkdirSync(dirname(resolve(o.hafiza)), { recursive: true }); for (const b of bulgular) if (b.karsiOrnek?.kategori) appendFileSync(o.hafiza, JSON.stringify({ surum: 1, kategori: b.karsiOrnek.kategori, denetim: b.denetim, agirlik: 1 }) + "\n"); }
   const fonksiyonKapsami = calisir.map(({ fn }, i) => ({ fonksiyon: fn.ad, dosya: fn.dosya, satir: fn.satir, senaryo: tumSenaryo.filter((x) => x.fi === i).length, belgeli: !!sozlesmeler.find((z) => z.fn === fn)?.belgeMetni, degerOracle: !!calisir[i].s.ozellikler.some((p) => ["esitlik", "kosul"].includes(p.tur)) }));
   const aiKatki = { cagri: ai.cagrilar.length, token: { istem: ai.cagrilar.reduce((a, c) => a + (c.token?.istem || 0), 0), yanit: ai.cagrilar.reduce((a, c) => a + (c.token?.yanit || 0), 0) }, oneri: ai.cagrilar.reduce((a, c) => a + c.oneriler.length, 0), kabul: ai.cagrilar.reduce((a, c) => a + (c.kabul || 0), 0), yalnizAiBulgusu: bulgular.filter((b) => b.yalnizAiGirdisi).length, sureMs: asama.aiMs || 0 };
-  rapor.sonuc = { sema, senaryo: tumSenaryo.length+sema.tests, karar, gecersizAtlanan: gecersiz, fonksiyonKapsami: { cagrilan: fonksiyonKapsami.filter((x) => x.senaryo > 0).length, toplamJs: calisir.length, degerOracleOlan: fonksiyonKapsami.filter((x) => x.degerOracle).length, ayrinti: fonksiyonKapsami }, kumSurecleri: sema.workers + (yr.surecSayisi || 0) + (tk.surecSayisi || 0), kanitliBulgu: bulgular.length, supheliBulgu: supheli.length, bulgular, supheli, mevcutTestler: testler, belgeliKomutlar: komutlar, ai: { ...aiKatki, ham: ai.cagrilar }, hafiza: { kullanildi: !!oncelik, kategoriAgirligi: oncelik } };
+  rapor.sonuc = { properties, sema, senaryo: tumSenaryo.length+sema.tests+extraCount, karar, gecersizAtlanan: gecersiz, fonksiyonKapsami: { cagrilan: fonksiyonKapsami.filter((x) => x.senaryo > 0).length, toplamJs: calisir.length, degerOracleOlan: fonksiyonKapsami.filter((x) => x.degerOracle).length, ayrinti: fonksiyonKapsami }, kumSurecleri: tx.workers + inverse.workers + sema.workers + (yr.surecSayisi || 0) + (tk.surecSayisi || 0), kanitliBulgu: bulgular.length, supheliBulgu: supheli.length, bulgular, supheli, mevcutTestler: testler, belgeliKomutlar: komutlar, ai: { ...aiKatki, ham: ai.cagrilar }, hafiza: { kullanildi: !!oncelik, kategoriAgirligi: oncelik } };
   if (anlam) { for (const k of Object.keys(karar)) karar[k] += anlam.rapor.karar[k] || 0; rapor.sonuc.anlam = anlam.rapor; rapor.sonuc.senaryo += anlam.adaylar.length; rapor.sonuc.kanitliBulgu = bulgular.length; rapor.sonuc.supheliBulgu = supheli.length; }
   rapor.asama.toplamMs = sure(T0); rapor.bellek = { tarayiciTepeRSSMB: Math.round(process.resourceUsage().maxRSS / 1024), modelSunucusuTepeRSSMB: anlam?.rapor?.model?.tepeRSSMB ?? null };
   return { rapor, kayitlar, kok: g.kok, gecici: g.geciciKlasor };
@@ -257,6 +278,7 @@ export function raporuYaz(dir, { rapor, kayitlar }) {
   const md = [`# Tarama raporu`, ``, `- Girdi: ${r.girdi.tur}, ${r.girdi.dosya} dosya${r.girdi.sha256 ? `, SHA256 ${r.girdi.sha256}` : ""}; atlanan ${r.girdi.atlanan.length}`, `- Yalıtım: ${r.yalitim.kullanilan}${r.yalitim.eksik?.length ? " (eksik: " + r.yalitim.eksik.join(", ") + ")" : ""}`,
     `- Keşif: ${r.kesif.disaAktarilanFonksiyon} dışa aktarılan fonksiyon, ${r.kesif.belgeImzasi} belge imzası, ${r.kesif.belgeliKomut} belgeli komut, ${r.kesif.anlamliSatir.kaynak} anlamlı kaynak satırı`,
     s.senaryo !== undefined ? `- Senaryo: ${s.senaryo} (geçti ${s.karar.gecti}, hata ${s.karar.hata}, belirsiz ${s.karar.belirsiz}); fonksiyon kapsamı ${s.fonksiyonKapsami.cagrilan}/${s.fonksiyonKapsami.toplamJs}, değer oracle'ı olan ${s.fonksiyonKapsami.degerOracleOlan}` : `- ${s.not}`,
+    s.properties ? `- İşlem senaryoları ${s.properties.transactions.tested}, ters işlem senaryoları ${s.properties.roundTrips.tested}` : "",
     s.sema?.total ? `- Nesne metotları ${s.sema.called}/${s.sema.total}, ${s.sema.tests} senaryo, ${s.sema.compared} karşılaştırma, ${s.sema.candidates} inceleme adayı, mod ${s.sema.mod}, model çağrısı ${s.sema.calls}` : "",
     s.senaryo !== undefined ? `- Kanıtlı bulgu ${s.kanitliBulgu}, şüpheli ${s.supheliBulgu}; mevcut testler: ${s.mevcutTestler.durum}${s.mevcutTestler.gecen !== undefined ? ` (${s.mevcutTestler.gecen} geçti, ${s.mevcutTestler.kalan} kaldı)` : ""}; AI çağrısı ${s.ai.cagri}` : "", `- Süre: ${r.asama.toplamMs} ms`, ``, `## Kanıtlı bulgular`, ...(s.bulgular || []).map((b) => `- **${b.fonksiyon || b.komut || "test"}** (${b.dosya}${b.kodSatiri ? ":" + b.kodSatiri : b.belgeSatiri ? ":" + b.belgeSatiri : ""}) ${b.denetim}: ${b.ozellik || b.kokNedenIddiasi}${b.belgeKaynagi ? ` [belge ${b.belgeKaynagi.dosya}:${b.belgeKaynagi.satir}]` : ""}${b.karsiOrnek ? ` — girdi ${JSON.stringify(b.karsiOrnek.girdi)}, beklenen ${JSON.stringify(b.karsiOrnek.beklenen)}, gözlenen ${JSON.stringify(b.karsiOrnek.gozlenen)}` : ""} (${b.yenidenUretim})`), ``, `## Şüpheli (doğrulanmış sayılmaz)`, ...(s.supheli || []).slice(0, 60).map((b) => `- ${b.fonksiyon || b.komut} ${b.denetim}: ${b.neden || b.kokNedenIddiasi || b.ozellik}`), ``, `## Sınırlar`, ...r.kapsamSiniri.map((x) => "- " + x)].filter((x) => x !== "").join("\n");
   writeFileSync(join(dir, "rapor.md"), md + "\n");
@@ -273,5 +295,5 @@ export async function taraCli(argv) {
   raporuYaz(cikti, r);
   try { rmSync(r.gecici, { recursive: true, force: true }); } catch {}
   const s = r.rapor.sonuc;
-  console.log(JSON.stringify({ rapor: cikti + "/rapor.json", yalitim: r.rapor.yalitim.kullanilan, fonksiyon: r.rapor.kesif.disaAktarilanFonksiyon, senaryo: s.senaryo ?? 0, kanitli: s.kanitliBulgu ?? 0, supheli: s.supheliBulgu ?? 0, sureMs: r.rapor.asama.toplamMs, ...(s.sema?.total ? {sema:s.sema} : {}), ...(s.anlam ? { anlam: { model: s.anlam.model?.ad, cagri: s.anlam.cagri, onbellek: s.anlam.onbellekIsabet, aday: s.anlam.calistirilan, kanitli: s.anlam.kanitli, supheli: s.anlam.supheli } } : {}) }));
+  console.log(JSON.stringify({ rapor: cikti + "/rapor.json", yalitim: r.rapor.yalitim.kullanilan, fonksiyon: r.rapor.kesif.disaAktarilanFonksiyon, senaryo: s.senaryo ?? 0, kanitli: s.kanitliBulgu ?? 0, supheli: s.supheliBulgu ?? 0, sureMs: r.rapor.asama.toplamMs, ...(s.properties ? {properties:s.properties} : {}), ...(s.sema?.total ? {sema:s.sema} : {}), ...(s.anlam ? { anlam: { model: s.anlam.model?.ad, cagri: s.anlam.cagri, onbellek: s.anlam.onbellekIsabet, aday: s.anlam.calistirilan, kanitli: s.anlam.kanitli, supheli: s.anlam.supheli } } : {}) }));
 }
