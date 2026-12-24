@@ -1,3 +1,4 @@
+import { workflow } from "./workflow-worker.mjs";
 import { experiment } from "./transaction-worker.mjs";
 // Kum havuzu içinde çalışan işçi. Görevleri sırayla çalıştırır; her sonucu ayrı JSON satırı olarak hemen yazar,
 // böylece süreç zaman aşımıyla öldürülse bile önceki sonuçlar kalır. Ağ, yazma ve alt süreç izni yoktur.
@@ -29,6 +30,11 @@ for (const g of gorevler) {
   try {
     if (!moduller.has(g.modul)) moduller.set(g.modul, await import(pathToFileURL(resolve(kok, g.modul)).href));
     const m = moduller.get(g.modul);
+    if (g.workflow) {
+      const sample = await workflow(m,g.workflow);
+      yaz({no:g.no,sample});
+      continue;
+    }
     if (g.transaction) {
       const sample = await experiment(m,g.transaction);
       yaz({no:g.no,sample});

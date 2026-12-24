@@ -5,7 +5,7 @@ import { isDeepStrictEqual as equal } from "node:util";
 import { cagrilariYurut } from "./kum-havuzu.mjs";
 
 // Mine a public call from a project test. Do not invent class names, command shapes or seed data.
-function seeds(root,k) {
+export function seeds(root,k) {
   const found = new Map();
   for (const path of k.testler.slice(0,80)) {
     const file = ts.createSourceFile(path,readFileSync(join(root,path),"utf8"),ts.ScriptTarget.Latest,true);
