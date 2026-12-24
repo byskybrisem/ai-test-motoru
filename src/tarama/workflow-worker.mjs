@@ -45,6 +45,7 @@ export async function workflow(api,{className,method,read,factory,trace}) {
     }
     sample.retry = await apply();
     sample.final = await state();
+    if (!equal(sample.final,await state())) return null;
   }
   if (result.ok && trace.view) {
     const {name,args} = trace.view;

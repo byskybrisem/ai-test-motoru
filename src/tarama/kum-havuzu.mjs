@@ -30,6 +30,7 @@ export function sandikta({ okunur, argv, stdin = "", cwd, zamanAsimiMs = 15000, 
     const t0 = Date.now(); let out = "", err = "", tasti = false, bitti = false;
     const c = spawn("unshare", tam, { cwd, env: { TZ: "UTC", LANG: "C.UTF-8" }, stdio: ["pipe", "pipe", "pipe"] });
     const kes = setTimeout(() => { tasti = true; c.kill("SIGKILL"); }, zamanAsimiMs);
+    c.stdout.setEncoding("utf8"); c.stderr.setEncoding("utf8");
     c.stdout.on("data", (d) => { out += d; if (out.length > cikisSiniri) { tasti = true; c.kill("SIGKILL"); } });
     c.stderr.on("data", (d) => { if (err.length < 65536) err += d; });
     c.on("error", (e) => { if (!bitti) { bitti = true; clearTimeout(kes); coz({ hata: String(e), sureMs: Date.now() - t0 }); } });
@@ -38,8 +39,8 @@ export function sandikta({ okunur, argv, stdin = "", cwd, zamanAsimiMs = 15000, 
   });
 }
 // Fonksiyon çağrılarını işçi süreçte yürütür; işçi takılırsa kalan görevler sıradaki partide yeniden denenir.
-export async function cagrilariYurut(kok, gorevler, { parti = 200, zamanAsimiMs = 20000 } = {}) {
-  const sonuc = new Array(gorevler.length).fill(null); let i = 0, cagri = 0, sureMs = 0;
+export async function cagrilariYurut(kok, gorevler, { parti = 200, zamanAsimiMs = 20000, maxFailures = Infinity } = {}) {
+  const sonuc = new Array(gorevler.length).fill(null); let i = 0, cagri = 0, sureMs = 0, failures = 0;
   while (i < gorevler.length) {
     const nonce = randomUUID();
     const dilim = gorevler.slice(i, i + parti).map((g, k) => ({ ...g, no: i + k }));
@@ -55,6 +56,8 @@ export async function cagrilariYurut(kok, gorevler, { parti = 200, zamanAsimiMs 
       } catch {} }
     if (son < i) { sonuc[i] = { no: i, zamanAsimi: !!r.zamanAsimi, cokme: !r.zamanAsimi, cikisKodu: r.kod, stderr: (r.stderr || "").slice(0, 400) }; i += 1; }
     else i = son + 1;
+    if ((r.zamanAsimi || r.kod !== 0 || son < dilim.at(-1).no) && ++failures >= maxFailures)
+      return {sonuc,surecSayisi:cagri,sureMs,interrupted:true};
   }
   return { sonuc, surecSayisi: cagri, sureMs };
 }

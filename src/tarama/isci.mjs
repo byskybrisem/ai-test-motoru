@@ -20,6 +20,7 @@ const seri = (v, d = 0) => {
   const o = {}; for (const k of Object.keys(v).slice(0, 500)) o[k] = seri(v[k], d + 1); return o;
 };
 const ac = (v) => (v && typeof v === "object" && v.__tur === "undefined" ? undefined : Array.isArray(v) ? v.map(ac) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, ac(x)])) : v);
+process.stdin.setEncoding("utf8");
 let veri = ""; for await (const c of process.stdin) veri += c;
 const { kok, gorevler, nonce } = JSON.parse(veri);
 const moduller = new Map();

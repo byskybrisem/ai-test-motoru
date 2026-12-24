@@ -1,6 +1,7 @@
 // Optional structural adapter for declarative state machines. The graph is a
 // search heuristic only. Neither a source literal nor a guard proves intent.
 import ts from "typescript";
+import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {join} from "node:path";
 
@@ -34,9 +35,15 @@ export function machines(root,files) {
         const kind=m.kind??m.type;
         if (word(kind)&&word(m.initial)&&object(m.transitions)) {
           const edges=[];
+          const node=n.properties.find(x=>x.name?.text==="transitions").initializer;
+          const declarations=new Map(node.properties.map(prop=>[prop.name?.text,prop]));
           for (const [action,e] of Object.entries(m.transitions)) {
             if (!word(action)||!object(e)||!word(e.to)||!list(e.from).every(word)) continue;
-            edges.push({action,from:list(e.from),to:e.to,role:word(e.role)?e.role:null});
+            const declaration=declarations.get(action);
+            if (!declaration) continue;
+            const fingerprint=createHash("sha256").update(declaration.getText(sf)).digest("hex");
+            const site={dosya:file,satir:sf.getLineAndCharacterOfPosition(declaration.getStart()).line+1};
+            edges.push({action,site,fingerprint,from:list(e.from),to:e.to,role:word(e.role)?e.role:null});
           }
           if (models.has(kind)) conflicts.add(kind);
           if (edges.length) models.set(kind,{kind,initial:m.initial,edges,owner:m.owner,
@@ -86,7 +93,7 @@ function *paths(row,K,time,setup) {
       if (K.rev) c[K.rev]=rev+start.path.length;
       if (K.role && word(edge.role??model.owner)) c[K.role]=edge.role??model.owner;
       const path=[...start.path,c];
-      yield {setup:[...setup,...start.path],batch:[c],source:"transition",site:model.site};
+      yield {setup:[...setup,...start.path],batch:[c],source:"transition",site:edge.site};
       if (!seen.has(edge.to)) { seen.add(edge.to); queue.push({state:edge.to,path}); }
     }
   }
@@ -180,7 +187,67 @@ export function *graphTraces(models,commands) {
       if (!edge || alt===edge || !alt.from.some(s=>edge.from.includes(s))) continue;
       const changed={...c,[K.op]:alt.action};
       if (K.role&&alt.role) changed[K.role]=alt.role;
-      yield {setup:commands.slice(0,i),batch:[changed],source:"branch",site:model.site};
+      yield {setup:commands.slice(0,i),batch:[changed],source:"branch",site:alt.site};
     }
+  }
+}
+
+// Vary a dependency of a command instead of inventing an entire new history.
+// With two revisions, prioritize modified edge declarations including guards.
+export function *contexts(models,previous,commands,probes) {
+  const K=bind(models,commands);
+  if (!K || !K.data) return;
+  const jobs=[];
+  function job(setup,next) {
+    const init=setup.find(c=>c[K.id]===next[K.id]&&c[K.op]===K.create);
+    const m=init&&models.get(init[K.type]);
+    const edge=m?.edges.find(e=>e.action===next[K.op]);
+    if (!edge) return;
+    const old=previous?.get(m.kind)?.edges.find(e=>e.action===edge.action);
+    if (previous&&old?.fingerprint===edge.fingerprint) return;
+    const row=init[K.data];
+    if (!object(row)) return;
+    const ids=Object.values(row).filter(v=>word(v)&&setup.some(x=>x[K.id]===v&&x[K.op]===K.create));
+    if (!ids.length) return;
+    jobs.push({setup,next,ids,init,site:edge.site});
+  }
+  commands.forEach((c,i)=>job(commands.slice(0,i),c));
+  for (const t of probes) if (["transition","branch"].includes(t.source)) job(t.setup,t.batch[0]);
+  function *variants({setup,next,ids,init,site}) {
+    const row=init[K.data];
+    const trace=(steps,tag)=>({setup:steps,batch:[next],site,source:tag});
+    for (const id of ids) {
+      const related=setup.filter(c=>c[K.id]===id);
+      // Remove a suffix for one entity only. Its dependants retain their IDs.
+      for (let i=1;i<related.length;i++) {
+        const skip=new Set(related.slice(-i));
+        yield trace(setup.filter(c=>!skip.has(c)),"prerequisite");
+      }
+      const root=related[0];
+      const model=models.get(root[K.type]);
+      if (!model) continue;
+      let state=model.initial;
+      for (const op of related.slice(1)) state=model.edges.find(e=>e.action===op[K.op])?.to??state;
+      const parent={id,state,rev:related.length,model};
+      for (const alternative of paths(parent,K,next[K.at],setup)) {
+        yield trace([...alternative.setup,...alternative.batch],"interleave");
+      }
+      for (const [field,x] of Object.entries(row)) {
+        if (!Number.isSafeInteger(x)) continue;
+        for (const y of Object.values(root[K.data]??{})) {
+          if (!Number.isSafeInteger(y)) continue;
+          for (const value of [y,y+1,y-1]) {
+            if (value===x||!Number.isSafeInteger(value)) continue;
+            const replacement={...init,[K.data]:{...row,[field]:value}};
+            yield trace(setup.map(c=>c===init?replacement:c),"cross-field");
+          }
+        }
+      }
+    }
+  }
+  const pending=jobs.map(variants);
+  while (pending.length) {
+    const it=pending.shift(), step=it.next();
+    if (!step.done) {yield step.value;pending.push(it);}
   }
 }
