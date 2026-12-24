@@ -5,7 +5,7 @@ import { isDeepStrictEqual as equal } from "node:util";
 import { cagrilariYurut } from "./kum-havuzu.mjs";
 
 // Mine a public call from a project test. Do not invent class names, command shapes or seed data.
-export function seeds(root,k) {
+export function seeds(root,k,{separateFactory=false}={}) {
   const found = new Map();
   for (const path of k.testler.slice(0,80)) {
     const file = ts.createSourceFile(path,readFileSync(join(root,path),"utf8"),ts.ScriptTarget.Latest,true);
@@ -36,7 +36,7 @@ export function seeds(root,k) {
           const seed = call.arguments[0];
           if (!owner || !ts.isCallExpression(seed) || seed.arguments.length || !ts.isIdentifier(seed.expression)) continue;
           const factory = imports.get(seed.expression.text);
-          if (factory?.mod !== owner.mod) continue;
+          if (!factory || (!separateFactory && factory.mod!==owner.mod)) continue;
           const method = call.expression.name.text;
           const types = k.siniflar.filter(c=>c.ad===owner.name && c.metotlar.includes(method));
           if (types.length!==1) continue;
@@ -44,8 +44,9 @@ export function seeds(root,k) {
           const read = ["snapshot","getState","toJSON"].find(m=>type.metotlar.includes(m));
           if (!read) continue;
           const site = {dosya:path,satir:file.getLineAndCharacterOfPosition(call.getStart()).line+1};
-          found.set([owner.mod,owner.name,method,factory.name].join("|"),
-            {module:owner.mod,className:owner.name,method,factory:factory.name,read,site,type});
+          found.set([owner.mod,owner.name,method,factory.mod,factory.name].join("|"),
+            {module:owner.mod,className:owner.name,method,factory:factory.name,read,site,type,
+              ...(factory.mod!==owner.mod?{factoryModule:factory.mod}:{})});
         }
       }
       ts.forEachChild(n,walk);

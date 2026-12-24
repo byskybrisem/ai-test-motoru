@@ -129,3 +129,27 @@ test("CLI preserves pre-state and separates changes from violations and static m
   assert.equal(fixed.stats,null);
   assert.deepEqual(fixed.events,[]);
 });
+
+test("a factory imported from another module only contributes input data",dynamic,async t=>{
+  const {build}=fixture(t);
+  const a=build("split"), b=build("candidate",{bug:true});
+  for (const g of [a,b]) {
+    g.dosyalar.push("examples.mjs");
+    writeFileSync(join(g.kok,"examples.mjs"),g===a?
+      'export function commands(){throw Error("base factory must never run")}' :
+      'export const commands=()=>[{op:"add",n:6},{op:"take",n:3}];');
+    writeFileSync(join(g.kok,"sample.test.mjs"),`
+      import { Register as Stock } from "./index.mjs";
+      import { commands as fixture } from "./examples.mjs";
+      const instance=new Stock();
+      await instance.apply(fixture());`);
+  }
+  const r=await scan(b,a,42);
+  assert.equal(r.stats.sources.example.compared,1);
+  const hit=r.events.find(e=>e.trace.setup.length===0 && e.trace.batch.length===2 && e.trace.batch[1].n===3);
+  assert.equal(hit.factoryModule,"examples.mjs");
+  assert.equal(hit.module,"index.mjs");
+  assert.equal(hit.before.post.stock,3);
+  assert.equal(hit.after.post.stock,2);
+  assert.equal(hit.verdict,"UNVERIFIED");
+});

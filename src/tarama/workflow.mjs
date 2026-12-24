@@ -69,7 +69,7 @@ export async function workflows(g,k,{budget,seed,basePath,policies,confirmed,url
     sources:{},ai:[],unsupported:0,priorMismatch:0};
   const out={stats,events:[],confirmed:[]};
   if (!budget || !k.siniflar.length || !k.testler.length) return out;
-  const plans=seeds(g.kok,k);
+  const plans=seeds(g.kok,k,{separateFactory:true});
   stats.eligible=plans.length;
   if (!plans.length) return out;
   const models=machines(g.kok,k.kaynak);
@@ -90,7 +90,9 @@ export async function workflows(g,k,{budget,seed,basePath,policies,confirmed,url
       stats.attempted++;
       async function run(root,rows) {
         if (deadline || (deadline=Date.now()-start>45000)) return [];
-        const tasks=rows.map(trace=>({modul:module,workflow:{...api,trace}}));
+        // Load a separate fixture only as a seed in its own sandbox. Both
+        // versions later receive identical data, never each other's module.
+        const tasks=rows.map(trace=>({modul:trace ? module : p.factoryModule??module,workflow:{...api,trace}}));
         const r=await cagrilariYurut(root,tasks,{parti:48,zamanAsimiMs:3500,maxFailures:1});
         stats.workers+=r.surecSayisi??0;
         if (r.interrupted || r.sonuc?.some(x=>x?.zamanAsimi||x?.cokme)) {deadline=true;return [];}
@@ -102,7 +104,7 @@ export async function workflows(g,k,{budget,seed,basePath,policies,confirmed,url
       const other=base?.dosyalar.includes(module)?base.kok:null;
       if (base&&!other) stats.unsupported++;
       const policy=retryContract(g.kok,k,p);
-      const tx=policies.find(x=>x.kind==="atomic" && x.className===className &&
+      const tx=!p.factoryModule&&policies.find(x=>x.kind==="atomic" && x.className===className &&
         x.method===method && x.module===module && x.factory===factory);
       // Existing transaction witnesses count only once.
       const atomic=tx&&/^(?:(?:a|each|every|the) )?(?:batches|batch|transaction|transactions) (?:are atomic|is atomic|commits? together or leaves? (?:the )?(?:state|workspace|store|ledger|database) unchanged)[.!]?$/i.test(tx.clause)&&!confirmed.some(x=>x.fonksiyon===key && x.denetim==="transaction.atomic")?
@@ -143,7 +145,7 @@ export async function workflows(g,k,{budget,seed,basePath,policies,confirmed,url
           states.add(hash(b.post));
           const grounded=t.source==="receipt"&&policy||t.source==="rollback"&&atomic;
           const id=JSON.stringify([module,key,t.source]);
-          const event={module,...api,site:p.site,trace:t,after:b};
+          const event={module,...api,...(p.factoryModule?{factoryModule:p.factoryModule}:{}),site:p.site,trace:t,after:b};
           if (grounded&&!seen.has(id)) {
             const proof=await oracle(t,b,ctx);
             if (proof) {
