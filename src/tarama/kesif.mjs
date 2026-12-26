@@ -1,4 +1,5 @@
 import { semaBul } from "./sema.mjs";
+import { sozluk, hataKaydi } from "./guvenli-nesne.mjs";
 // Statik keşif (kod çalıştırmaz): package.json, kaynak dosyaları, dışa aktarılan fonksiyonlar (TypeScript AST),
 // parametreler, JSDoc, koddaki karşılaştırma sabitleri (yalnız girdi üretimi ipucu), parametrelerde erişilen alanlar,
 // belgelerdeki işlev imzaları ve komut örnekleri. Her öğe kaynak dosya:satır ile raporlanır.
@@ -15,20 +16,20 @@ export function kesfet(kok, dosyalar) {
   const kod = dosyalar.filter((f) => KOD.has(extname(f)) && !/\.d\.ts$/.test(f));
   const testler = kod.filter((f) => TEST.test(f)), kaynak = kod.filter((f) => !TEST.test(f));
   const belgeler = dosyalar.filter((f) => BELGE.test(f) || /\.md$/i.test(f) && !f.includes("/") );
-  const semalar = [], fonksiyonlar = [], siniflar = [], cliAdaylari = [], satirSayisi = { kaynak: 0, test: 0 };
+  const semalar = [], fonksiyonlar = [], siniflar = [], cliAdaylari = [], satirSayisi = { kaynak: 0, test: 0 }, motorHatalari = [];
   for (const f of kod) {
     const metin = readFileSync(join(kok, f), "utf8");
     satirSayisi[TEST.test(f) ? "test" : "kaynak"] += metin.split("\n").filter((s) => s.trim() && !/^\s*(\/\/|\*|\/\*)/.test(s)).length;
     if (TEST.test(f)) continue;
     const sf = ts.createSourceFile(f, metin, ts.ScriptTarget.Latest, true, /x$/.test(f) ? ts.ScriptKind.TSX : undefined);
-    semalar.push(...semaBul(sf,{typed:true}));
+    try { semalar.push(...semaBul(sf,{typed:true})); } catch (e) { hataKaydi(motorHatalari, "sema-kesif", e, { dosya: f }); }
     const satir = (n) => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
     if (/process\.argv/.test(metin)) cliAdaylari.push(f);
     const yerel = new Map(); const disa = new Map(); // ad -> düğüm, dışa aktarılan ad -> yerel ad
     const fn = (ad, d, disAd) => {
       const params = d.parameters.map((p) => ({ ad: ts.isIdentifier(p.name) ? p.name.text : null, desen: ts.isObjectBindingPattern(p.name) ? p.name.elements.map((e) => e.name.getText(sf)) : null, varsayilan: p.initializer ? p.initializer.getText(sf).slice(0, 60) : null, dinlenen: !!p.dotDotDotToken, tip: p.type ? p.type.getText(sf).slice(0, 80) : null }));
       const jsdoc = (ts.getJSDocTags ? ts.getJSDocTags(d) : []).map((t) => ({ etiket: t.tagName.text, ad: t.name?.getText?.(sf) || null, tip: t.typeExpression ? t.typeExpression.type.getText(sf) : null, metin: typeof t.comment === "string" ? t.comment : "" }));
-      const sabitler = new Set(), alanlar = {}, karsilastirma = [];
+      const sabitler = new Set(), alanlar = Object.create(null), karsilastirma = [];
       const pAd = new Set(params.map((p) => p.ad).filter(Boolean));
       const gez = (n) => {
         if (ts.isBinaryExpression(n) && [ts.SyntaxKind.LessThanToken, ts.SyntaxKind.LessThanEqualsToken, ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.GreaterThanEqualsToken, ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken].includes(n.operatorToken.kind)) {
@@ -42,19 +43,19 @@ export function kesfet(kok, dosyalar) {
       if (d.body) gez(d.body);
       // dizi elemanı alanları: params.map((r) => r.x) / for (const r of rows) r.x
       if (d.body) { const el = (n) => { if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && ts.isIdentifier(n.expression.expression) && pAd.has(n.expression.expression.text)) { const cb = n.arguments[0]; if (cb && (ts.isArrowFunction(cb) || ts.isFunctionExpression(cb)) && cb.parameters[0] && ts.isIdentifier(cb.parameters[0].name)) { const e = cb.parameters[0].name.text, dizi = n.expression.expression.text; const gz = (m) => { if (ts.isPropertyAccessExpression(m) && ts.isIdentifier(m.expression) && m.expression.text === e) (alanlar[dizi + "[]"] ||= new Set()).add(m.name.text); ts.forEachChild(m, gz); }; gz(cb.body); } } if (ts.isForOfStatement(n) && ts.isIdentifier(n.expression) && pAd.has(n.expression.text)) { const dec = n.initializer.declarations?.[0]; if (dec && ts.isIdentifier(dec.name)) { const e = dec.name.text, dizi = n.expression.text; const gz = (m) => { if (ts.isPropertyAccessExpression(m) && ts.isIdentifier(m.expression) && m.expression.text === e) (alanlar[dizi + "[]"] ||= new Set()).add(m.name.text); ts.forEachChild(m, gz); }; gz(n.statement); } } ts.forEachChild(n, el); }; el(d.body); }
-      return { dosya: f, ad: disAd, yerelAd: ad, satir: satir(d), async: !!d.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword), params, jsdoc, kodSabitleri: [...sabitler].slice(0, 40), parametreAlanlari: Object.fromEntries(Object.entries(alanlar).map(([k, v]) => [k, [...v]])), karsilastirmaSayisi: karsilastirma.length };
+      return { dosya: f, ad: disAd, yerelAd: ad, satir: satir(d), async: !!d.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword), params, jsdoc, kodSabitleri: [...sabitler].slice(0, 40), parametreAlanlari: sozluk(Object.fromEntries(Object.entries(alanlar).map(([k, v]) => [k, [...v]]))), karsilastirmaSayisi: karsilastirma.length };
     };
     const disaAktarildi = (n) => n.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
     const varsayilan = (n) => n.modifiers?.some((m) => m.kind === ts.SyntaxKind.DefaultKeyword);
     for (const s of sf.statements) {
       if (ts.isFunctionDeclaration(s) && s.name) { yerel.set(s.name.text, s); if (disaAktarildi(s)) disa.set(varsayilan(s) ? "default" : s.name.text, s.name.text); }
-      else if (ts.isFunctionDeclaration(s) && !s.name && disaAktarildi(s) && varsayilan(s)) { fonksiyonlar.push(fn("default", s, "default")); }
+      else if (ts.isFunctionDeclaration(s) && !s.name && disaAktarildi(s) && varsayilan(s)) { { try { fonksiyonlar.push(fn("default", s, "default")); } catch (e) { hataKaydi(motorHatalari, "kesif", e, { dosya: f, fonksiyon: "default" }); } } }
       else if (ts.isVariableStatement(s)) for (const d of s.declarationList.declarations) { if (ts.isIdentifier(d.name) && d.initializer && (ts.isArrowFunction(d.initializer) || ts.isFunctionExpression(d.initializer))) { yerel.set(d.name.text, d.initializer); if (disaAktarildi(s)) disa.set(d.name.text, d.name.text); } }
       else if (ts.isClassDeclaration(s) && s.name && disaAktarildi(s)) siniflar.push({ dosya: f, ad: s.name.text, satir: satir(s), metotlar: s.members.filter((m) => ts.isMethodDeclaration(m) && m.name).map((m) => m.name.getText(sf)) });
       else if (ts.isExportDeclaration(s) && s.exportClause && ts.isNamedExports(s.exportClause) && !s.moduleSpecifier) for (const e of s.exportClause.elements) disa.set(e.name.text, (e.propertyName || e.name).text);
       else if (ts.isExportAssignment(s) && ts.isIdentifier(s.expression)) disa.set("default", s.expression.text);
     }
-    for (const [dis, ad] of disa) { const d = yerel.get(ad); if (d) fonksiyonlar.push(fn(ad, d, dis)); }
+    for (const [dis, ad] of disa) { const d = yerel.get(ad); if (d) { try { fonksiyonlar.push(fn(ad, d, dis)); } catch (e) { hataKaydi(motorHatalari, "kesif", e, { dosya: f, fonksiyon: dis }); } } }
   }
   // Belgeler: satır satır; `ad(param, ...)` biçimindeki imzalar ve aynı satırdaki açıklama; node komut örnekleri
   const belgeImzalari = [], komutlar = [], genelIfadeler = [];
@@ -69,5 +70,5 @@ export function kesfet(kok, dosyalar) {
     });
   }
   return { semalar, paket: paket ? { ad: paket.name, tip: paket.type, main: paket.main, bin: paket.bin, exports: paket.exports ? true : false, testBetigi: paket.scripts?.test || null, bagimliliklar: Object.keys(paket.dependencies || {}).length } : null,
-    dosyaSayisi: { toplam: dosyalar.length, kaynak: kaynak.length, test: testler.length, belge: belgeler.length }, satirSayisi, kaynak, testler, belgeler, fonksiyonlar, siniflar, cliAdaylari, belgeImzalari, komutlar, genelIfadeler };
+    dosyaSayisi: { toplam: dosyalar.length, kaynak: kaynak.length, test: testler.length, belge: belgeler.length }, satirSayisi, kaynak, testler, belgeler, fonksiyonlar, siniflar, cliAdaylari, belgeImzalari, komutlar, genelIfadeler, motorHatalari };
 }

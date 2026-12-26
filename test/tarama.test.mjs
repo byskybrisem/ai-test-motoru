@@ -226,3 +226,36 @@ export function canBuyPass(passes) { return passes < 5; }`;
   // Kapasite sorusu (can/may) "önce mi sonra mı" belirsizliği yüzünden bulgu üretmez.
   assert.equal(yap(temiz.replace("passes < 5", "passes <= 5")).bulgular.length, 0);
 });
+
+test("yabancı adlar: constructor/__proto__/toString gibi adlar taramayı düşürmez ve parametre kaybolmaz", async (t) => {
+  const { sozluk, oz } = await import("../src/tarama/guvenli-nesne.mjs");
+  const d = sozluk({ a: 1 });
+  assert.equal(oz(d, "constructor"), undefined); assert.equal(oz({}, "toString"), undefined); assert.equal(oz(d, "a"), 1);
+  d["__proto__"] = 5; assert.equal(Object.keys(d).includes("__proto__"), true);
+  if (!yetenek().dinamik) { t.skip("yalıtım yok"); return; }
+  const kok = gecici(); mkdirSync(join(kok, "src"));
+  writeFileSync(join(kok, "package.json"), JSON.stringify({ name: "adlar", type: "module" }));
+  writeFileSync(join(kok, "README.md"), "# Adlar\n\n- `sum(constructor, __proto__)` returns constructor plus __proto__.\n- `count(items)`: items have constructor, toString and valueOf fields; returns the number of items.\n");
+  writeFileSync(join(kok, "src", "index.js"), [
+    "/** @param {number} constructor @param {number} __proto__ @returns {number} */",
+    "export function sum(constructor, __proto__) { return constructor + __proto__; }",
+    "export function count(items) { return items.filter((r) => r.constructor !== undefined && r.toString !== undefined && r.valueOf !== undefined).length; }",
+    "export function toString(hasOwnProperty) { return String(hasOwnProperty); }",
+    "function constructorFn(x) { return x; }", "export { constructorFn as constructor };",
+  ].join("\n"));
+  const r = await tara(kok, { butce: 120, tohum: 7 });
+  const s = r.rapor.sonuc;
+  assert.deepEqual(s.motorHatalari, []);
+  const sum = r.rapor.sozlesmeler.find((x) => x.fonksiyon === "sum");
+  assert.deepEqual(Object.keys(sum.params), ["constructor", "__proto__"]);
+  assert.equal(s.kanitliBulgu ?? s.bulgular.length, 0);
+  rmSync(r.gecici, { recursive: true, force: true });
+});
+
+test("tarama bitirilemezse CLI yine rapor.json yazar ve çıkış kodu 2 olur", () => {
+  const kok = gecici(), cikti = join(kok, "out");
+  const p = spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), "..", "cli.mjs"), "scan", join(kok, "yok.zip"), "--cikti", cikti], { encoding: "utf8" });
+  assert.equal(p.status, 2);
+  const r = JSON.parse(readFileSync(join(cikti, "rapor.json"), "utf8"));
+  assert.equal(r.tamamlanmadi, true); assert.ok(r.hata);
+});

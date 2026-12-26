@@ -1,3 +1,4 @@
+import { oz } from "./guvenli-nesne.mjs";
 // Belgeden (README/USAGE/JSDoc) alan bağımsız sözleşme çıkarımı. Kod gövdesinden beklenen değer HESAPLANMAZ;
 // koddan yalnız girdi şekli ipuçları (parametre alanları) alınır. Her sözleşme maddesi kaynak dosya:satır taşır.
 // Belgede açık olmayan davranış için özellik üretilmez (sessiz kalınır, hata üretilmez).
@@ -18,12 +19,12 @@ export function genelKurallar(genelIfadeler) {
 function paramTipi(ad, metin, kodAlanlari, jsTip) {
   const m = temizle(metin);
   if (jsTip) { const t = jsTip.toLowerCase(); if (/\[\]|array</.test(t)) return { kanit: "jsdoc", tur: "dizi", eleman: /string/.test(t) ? { tur: "string" } : /number/.test(t) ? { tur: "sayi" } : { tur: "nesne", alanlar: {} } }; if (/boolean/.test(t)) return { tur: "boolean", kanit: "jsdoc" }; if (/string/.test(t)) return { tur: "string", kanit: "jsdoc" }; if (/number|bigint/.test(t)) return { tur: "sayi", kanit: "jsdoc" }; }
-  const elemanAlanlari = kodAlanlari[ad + "[]"];
+  const elemanAlanlari = oz(kodAlanlari, ad + "[]");
   const govde = new RegExp(`\\b${ad}\\b[^.;]*?\\b(have|has|with|contain|each have)\\b([^.;]*)`, "i").exec(m) || (new RegExp(`^${ad}\\b`, "i").test(ad) ? null : null);
   const satirlar = /\b(rows|items|entries|records|lines)\b[^.;]*\b(have|has|each have|with)\b([^.;]*)/i.exec(m);
   const tanim = govde?.[2] || (satirlar && new RegExp(`\\b${ad}\\b`, "i").test(m) ? satirlar[3] : null);
   if (elemanAlanlari || (tanim && /,| and /.test(tanim))) {
-    const alanlar = {};
+    const alanlar = Object.create(null);
     const kaynakMetin = tanim || "";
     for (const k of elemanAlanlari || []) alanlar[k] = { tur: "sayi" };
     for (const x of kaynakMetin.matchAll(/(unique\s+)?(string|integer|number|boolean)\s+(\w+)/gi)) alanlar[x[3]] = { tur: x[2].toLowerCase() === "string" ? "string" : x[2].toLowerCase() === "boolean" ? "boolean" : "sayi", benzersiz: !!x[1] };
@@ -33,10 +34,10 @@ function paramTipi(ad, metin, kodAlanlari, jsTip) {
   }
   const yakın = new RegExp(`\\b(?:(\\w+)\\s+)?${ad}\\b`, "i").exec(m);
   if (/^(ids|tags|names|codes|keys|labels|strings|list)$/i.test(ad) || /[a-z](Ids|Tags|Names|Codes|Keys|Labels|List)$/.test(ad) || new RegExp(`${ad}[^.;]{0,40}\\b(string )?ids?\\b|list of strings|string ids`, "i").test(m) && /s$/.test(ad)) return { tur: "dizi", eleman: { tur: "string" }, kanit: "belge" };
-  if (kodAlanlari[ad]?.some((k) => ["split", "trim", "toUpperCase", "toLowerCase", "padStart", "padEnd", "charAt", "charCodeAt", "startsWith", "endsWith", "replace", "match", "normalize"].includes(k))) return { tur: "string", kanit: "kod" };
+  if (oz(kodAlanlari, ad)?.some((k) => ["split", "trim", "toUpperCase", "toLowerCase", "padStart", "padEnd", "charAt", "charCodeAt", "startsWith", "endsWith", "replace", "match", "normalize"].includes(k))) return { tur: "string", kanit: "kod" };
   if (/[a-z](Name|Text|Code|Label|Title|Message|Path|Word|String)$/.test(ad) || /^(text|word|title|message|path|str|s)$/i.test(ad)) return { tur: "string", kanit: "ad" };
-  if (kodAlanlari[ad]?.some((k) => ["map", "filter", "forEach", "reduce", "some", "every", "push", "sort", "flatMap", "find", "findIndex"].includes(k))) return { tur: "dizi", eleman: { tur: /ids|tags|names|keys/i.test(ad) ? "string" : "sayi" }, kanit: "kod" };
-  if (/(^|[^a-z])(objects?|keys arbitrary|shallow merge|snapshot)/i.test(m) && new RegExp(`\\b${ad}\\b`, "i").test(m) && /object|merge|keys/i.test(m)) return { tur: "nesne", alanlar: Object.fromEntries((kodAlanlari[ad] || []).map((k) => [k, { tur: "sayi" }])), serbestAnahtar: /arbitrary|any key/i.test(m), kanit: "belge" };
+  if (oz(kodAlanlari, ad)?.some((k) => ["map", "filter", "forEach", "reduce", "some", "every", "push", "sort", "flatMap", "find", "findIndex"].includes(k))) return { tur: "dizi", eleman: { tur: /ids|tags|names|keys/i.test(ad) ? "string" : "sayi" }, kanit: "kod" };
+  if (/(^|[^a-z])(objects?|keys arbitrary|shallow merge|snapshot)/i.test(m) && new RegExp(`\\b${ad}\\b`, "i").test(m) && /object|merge|keys/i.test(m)) return { tur: "nesne", alanlar: Object.fromEntries((oz(kodAlanlari, ad) || []).map((k) => [k, { tur: "sayi" }])), serbestAnahtar: /arbitrary|any key/i.test(m), kanit: "belge" };
   if (/\bdate|day$|^date|asof|issued|due$|expires|purchased|delivered|filed|received$/i.test(ad) && /YYYY-MM-DD|date/i.test(m)) return { tur: "tarih", kanit: "belge" };
   if (yakın?.[1] && TIP_KELIME[yakın[1].toLowerCase()]) { const t = TIP_KELIME[yakın[1].toLowerCase()]; return { ...(t === "string" ? { tur: "string" } : t === "boolean" ? { tur: "boolean" } : { tur: "sayi" }), kanit: "belge" }; }
   if (/^(code|name|text|label|state|event|status|kind|type|mode|id|key)$/i.test(ad)) return { tur: "string", kanit: "ad" };
@@ -91,7 +92,7 @@ export function sozlesmeCikar(fn, belge, genel, jsdocMetin = "") {
   const metin = [belge?.metin || "", jsdocMetin].join(" ").trim();
   const adlarL = fn.params.map((p) => p.ad).filter(Boolean);
   const kaynak = belge ? { dosya: belge.dosya, satir: belge.satir } : { dosya: fn.dosya, satir: fn.satir, jsdoc: true };
-  const s = { fonksiyon: fn.ad, modul: fn.dosya, kodSatiri: fn.satir, belge: belge ? { ...kaynak, metin: belge.metin } : null, params: {}, onkosullar: [], ozellikler: [], belirsiz: [] };
+  const s = { fonksiyon: fn.ad, modul: fn.dosya, kodSatiri: fn.satir, belge: belge ? { ...kaynak, metin: belge.metin } : null, params: Object.create(null), onkosullar: [], ozellikler: [], belirsiz: [] };
   if (!metin) { s.belirsiz.push("belgede bu fonksiyon için açıklama yok; yalnız sağlamlık ve belirlenimcilik denetlenir"); }
   const imzali = /signed|may be negative|negative allowed/i.test(metin);
   for (const p of fn.params) {

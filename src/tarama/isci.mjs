@@ -17,7 +17,7 @@ const seri = (v, d = 0) => {
   if (v instanceof Set) return { __tur: "Set", deger: [...v].slice(0, 200).map((x) => seri(x, d + 1)) };
   if (Array.isArray(v)) return v.slice(0, 1000).map((x) => seri(x, d + 1));
   if (typeof v.then === "function") return { __tur: "Promise" };
-  const o = {}; for (const k of Object.keys(v).slice(0, 500)) o[k] = seri(v[k], d + 1); return o;
+  const o = {}; for (const k of Object.keys(v).slice(0, 500)) Object.defineProperty(o, k, { value: seri(v[k], d + 1), enumerable: true, writable: true, configurable: true }); return o;
 };
 const ac = (v) => (v && typeof v === "object" && v.__tur === "undefined" ? undefined : Array.isArray(v) ? v.map(ac) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, ac(x)])) : v);
 process.stdin.setEncoding("utf8");

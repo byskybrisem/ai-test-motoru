@@ -1,3 +1,4 @@
+import { hataKaydi } from "./guvenli-nesne.mjs";
 import { workflows } from "./workflow.mjs";
 import { impact } from "./impact.mjs";
 import { changes } from "./delta.mjs";
@@ -164,13 +165,16 @@ export async function tara(girdiYolu, o = {}) {
   const zipOzeti = !existsSync(girdiYolu) ? null : (() => { try { return createHash("sha256").update(readFileSync(girdiYolu)).digest("hex"); } catch { return null; } })();
   const g = girdiAl(girdiYolu); asama.acmaMs = sure(t);
   t = Date.now(); const k = kesfet(g.kok, g.dosyalar); asama.kesifMs = sure(t);
+  // Tek bir fonksiyonun ya da aşamanın motor hatası taramayı bitirmesin: hata kaydedilir, tarama sürer.
+  const motorHatalari = [...(k.motorHatalari || [])];
+  const guvenli = async (ad, f, yedek) => { try { return await f(); } catch (e) { hataKaydi(motorHatalari, ad, e); return yedek(); } };
   // Bütçe verilmezse proje boyutuna göre ölçeklenir: hedef başına yaklaşık 8 senaryo, 2.000 ile 20.000 arası.
   const butceOtomatik = o.butce == null;
   const butce = butceOtomatik ? Math.min(20000, Math.max(2000, 8 * ((k.fonksiyonlar?.length || 0) + (k.semalar?.length || 0)))) : o.butce;
   const dynamic = yetenek().dinamik && !o.yalnizStatik;
   t = Date.now();
-  const comparison = o.base ? await changes(g,o.base,{budget:Math.floor(butce/2),seed:tohum,execute:dynamic}) : null;
-  const graph = comparison?.focus ?? impact(g);
+  const comparison = o.base ? await guvenli("karsilastirma", () => changes(g,o.base,{budget:Math.floor(butce/2),seed:tohum,execute:dynamic}), () => null) : null;
+  const graph = comparison?.focus ?? await guvenli("etki", () => impact(g), () => ({ report: { impacted: [] }, schemas: k.semalar }));
   const workflowK={...k};
   const scoped = new Set(graph.report.impacted);
   if (comparison && dynamic) {
@@ -181,11 +185,13 @@ export async function tara(girdiYolu, o = {}) {
   asama.impactMs = sure(t);
   const genel = genelKurallar(k.genelIfadeler); const genelMetin = k.genelIfadeler.map((x) => x.metin).join(" ");
   const sozlesmeler = k.fonksiyonlar.map((fn) => {
-    const adaylar = k.belgeImzalari.filter((b) => b.ad === fn.ad);
-    const belge = adaylar.find((b) => b.params.length === fn.params.length) || adaylar[0] || null;
-    const jsd = fn.jsdoc.map((j) => `${j.etiket} ${j.ad || ""} ${j.metin || ""}`).join(". ");
-    return { fn, s: sozlesmeCikar(fn, belge, genel, jsd), belgeMetni: [belge?.metin, jsd].filter(Boolean).join(" ") };
-  });
+    try {
+      const adaylar = k.belgeImzalari.filter((b) => b.ad === fn.ad);
+      const belge = adaylar.find((b) => b.params.length === fn.params.length) || adaylar[0] || null;
+      const jsd = fn.jsdoc.map((j) => `${j.etiket} ${j.ad || ""} ${j.metin || ""}`).join(". ");
+      return { fn, s: sozlesmeCikar(fn, belge, genel, jsd), belgeMetni: [belge?.metin, jsd].filter(Boolean).join(" ") };
+    } catch (e) { hataKaydi(motorHatalari, "sozlesme", e, { fonksiyon: fn.ad, dosya: fn.dosya }); return null; }
+  }).filter(Boolean);
   const yet = yetenek(); const dinamik = yet.dinamik && !o.yalnizStatik;
   const rapor = { surum: 1, arac: "ai-test-motoru scan (MVP)", tarih: new Date().toISOString(), girdi: { yol: resolve(girdiYolu), tur: g.tur, sha256: g.tur === "zip" ? zipOzeti : null, dosya: g.dosyalar.length, atlanan: g.atlanan, toplamBayt: g.toplamBayt },
     kapsamSiniri: ["JavaScript (.js/.mjs/.cjs) dışa aktarılan fonksiyonlar; sınıflarda test örneğinden türetilen işlem akışları, uyumlu Node sürümünde silinebilir TypeScript şema metotları", "bağımlılık kurulmaz; node_modules gerektiren modüller yüklenemezse belirsiz kalır", "beklenen değer yalnız belgede açık formül/koşul/tip varsa denetlenir", "kaynak satır kapsamı izin modeli altında ölçülemiyor (V8 kapsamı ve inspector kapalı); fonksiyon kapsamı raporlanır"],
@@ -196,7 +202,7 @@ export async function tara(girdiYolu, o = {}) {
   rapor.impact=graph.report;
   if (comparison) rapor.delta={...comparison.stats,events:comparison.events};
   if (!dinamik) { rapor.sonuc = { not: "dinamik çalıştırma yapılmadı: " + (o.yalnizStatik ? "kullanıcı isteği" : yet.eksik.join(", ")) };
-    try { const bk = belgeKodDenetle(g.kok, k); Object.assign(rapor.sonuc, { belgeKod: bk.istatistik, statikBulgular: bk.bulgular, statikBulgu: bk.bulgular.length }); } catch { /* statik denetim atlandı */ } rapor.asama.toplamMs = sure(T0); return { rapor, kok: g.kok, gecici: g.geciciKlasor }; }
+    try { const bk = belgeKodDenetle(g.kok, k); Object.assign(rapor.sonuc, { belgeKod: bk.istatistik, statikBulgular: bk.bulgular, statikBulgu: bk.bulgular.length }); } catch (e) { hataKaydi(motorHatalari, "belgeKod", e); } rapor.sonuc.motorHatalari = motorHatalari; rapor.asama.toplamMs = sure(T0); return { rapor, kok: g.kok, gecici: g.geciciKlasor }; }
 
   // Hafıza: yalnız doğrulanmış genel kategori ağırlıkları (alan adı, fonksiyon adı, değer saklanmaz)
   let oncelik = null; if (o.hafiza && existsSync(o.hafiza) && o.hafizaAcik !== false) { oncelik = Object.create(null); for (const s of readFileSync(o.hafiza, "utf8").split("\n").filter(Boolean)) { try { const x = JSON.parse(s); if (typeof x.kategori === "string" && x.kategori.length < 80 && Number.isSafeInteger(x.agirlik) && x.agirlik > 0) oncelik[x.kategori] = Math.min(1000,(oncelik[x.kategori] || 0) + x.agirlik); } catch {} } }
@@ -204,15 +210,16 @@ export async function tara(girdiYolu, o = {}) {
   const calisir = sozlesmeler.filter(({ fn }) => JS.has(extname(fn.dosya)));
   t = Date.now();
   const remaining=butce-(comparison?.stats.generated??0);
-  const plans = discover(g.kok,k).slice(0,remaining);
-  const tx = await transactions(g.kok,plans);
-  const inverse = await roundTrips(g.kok,k,remaining-tx.records.length);
+  const bosOzellik = () => ({ records: [], confirmed: [], review: [], workers: 0 });
+  const plans = await guvenli("islemPlani", () => discover(g.kok,k).slice(0,remaining), () => []);
+  const tx = await guvenli("islemler", () => transactions(g.kok,plans), bosOzellik);
+  const inverse = await guvenli("gidisDonus", () => roundTrips(g.kok,k,remaining-tx.records.length), bosOzellik);
   const extra = [tx,inverse];
   const extraCount = tx.records.length + inverse.records.length;
   asama.propertyMs = sure(t);
   t = Date.now();
-  const flow=await workflows(g,workflowK,{budget:Math.ceil((remaining-extraCount)*0.55),seed:tohum,
-    basePath:o.base,policies:plans,confirmed:tx.confirmed,url:o.flowUrl,offline:o.flowPlan});
+  const flow=await guvenli("akis", () => workflows(g,workflowK,{budget:Math.ceil((remaining-extraCount)*0.55),seed:tohum,
+    basePath:o.base,policies:plans,confirmed:tx.confirmed,url:o.flowUrl,offline:o.flowPlan}), () => ({ stats: { generated: 0 }, confirmed: [], events: [] }));
   rapor.workflow=flow.stats;
   const available = remaining-extraCount-flow.stats.generated;
   asama.workflowMs = sure(t);
@@ -220,15 +227,15 @@ export async function tara(girdiYolu, o = {}) {
   const kalan = available-semaButce;
   const kota = calisir.map((_, i) => Math.floor(kalan / Math.max(1, calisir.length)) + (i < kalan % Math.max(1, calisir.length) ? 1 : 0));
   // Anlam katmanı (isteğe bağlı): yerel model belge diliminden aday üretir; adaylar kendi fonksiyonunun kotasından düşülür (toplam bütçe sabit)
-  const anlam = (o.anlamModel || o.anlamUrl) ? await anlamAdaylari(g.kok, k, calisir, o, asama) : null;
+  const anlam = (o.anlamModel || o.anlamUrl) ? await guvenli("anlam", () => anlamAdaylari(g.kok, k, calisir, o, asama), () => null) : null;
   if (anlam) anlam.adaylar = anlam.adaylar.filter(a => {
     if (!(kota[a.fi] > 0)) return false;
     kota[a.fi]--;
     return true;
   });
   t = Date.now();
-  const tumSenaryo = []; const gecersiz = {};
-  calisir.forEach(({ fn, s, belgeMetni }, i) => { const ip = ipucuTopla(fn, belgeMetni, genelMetin); const r = senaryolarUret(s, ip, kota[i], { tohum, oncelik }); for (const [a, b] of Object.entries(r.gecersiz)) gecersiz[a] = (gecersiz[a] || 0) + b; for (const x of r.senaryolar) tumSenaryo.push({ fi: i, kaynak: "kural", ...x }); });
+  const tumSenaryo = []; const gecersiz = Object.create(null);
+  calisir.forEach(({ fn, s, belgeMetni }, i) => { let r; try { const ip = ipucuTopla(fn, belgeMetni, genelMetin); r = senaryolarUret(s, ip, kota[i], { tohum, oncelik }); } catch (e) { hataKaydi(motorHatalari, "uretim", e, { fonksiyon: fn.ad, dosya: fn.dosya }); return; } for (const [a, b] of Object.entries(r.gecersiz)) gecersiz[a] = (gecersiz[a] || 0) + b; for (const x of r.senaryolar) tumSenaryo.push({ fi: i, kaynak: "kural", ...x }); });
   asama.uretimMs = sure(t);
   // AI: belge metni olan ve değer oracle'ı bulunan fonksiyonlara düşük bütçeli öneri; öneriler kendi fonksiyonunun kotasından yer açar (toplam bütçe sabit)
   const ai = { acik: !!o.modelUrl, cagrilar: [] };
@@ -236,7 +243,7 @@ export async function tara(girdiYolu, o = {}) {
     t = Date.now();
     const hedef = calisir.map((x, i) => ({ ...x, i })).filter((x) => x.belgeMetni && x.s.ozellikler.some((p) => ["esitlik", "kosul"].includes(p.tur))).slice(0, o.aiCagri ?? 6);
     for (const h of hedef) {
-      const c = await modelOner(o.modelUrl, h.s, h.belgeMetni, { tohum }); ai.cagrilar.push(c);
+      let c; try { c = await modelOner(o.modelUrl, h.s, h.belgeMetni, { tohum }); } catch (e) { hataKaydi(motorHatalari, "ai", e, { fonksiyon: h.fn.ad }); continue; } ai.cagrilar.push(c);
       let eklenen = 0;
       for (const prop of c.oneriler) { const gg = Object.fromEntries(Object.keys(h.s.params).map((p) => [p, prop[p]])); if (gecerli(h.s, gg)) continue; const yer = tumSenaryo.findLastIndex((x) => x.fi === h.i && x.kaynak === "kural" && x.k === "rastgele"); if (yer >= 0) { tumSenaryo[yer] = { fi: h.i, kaynak: "ai", g: gg, k: "ai" }; eklenen++; } }
       c.kabul = eklenen;
@@ -245,14 +252,14 @@ export async function tara(girdiYolu, o = {}) {
   }
   t = Date.now();
   const gorev = tumSenaryo.map((x) => ({ modul: calisir[x.fi].fn.dosya, fonksiyon: calisir[x.fi].fn.ad, argumanlar: argumanlar(calisir[x.fi].fn, calisir[x.fi].s, x.g).map((v) => (v === undefined ? { __tur: "undefined" } : v)) }));
-  const yr = await cagrilariYurut(g.kok, gorev);
+  const yr = await guvenli("yurutme", () => cagrilariYurut(g.kok, gorev), () => ({ sonuc: [] }));
   asama.yurutmeMs = sure(t);
   // Denetim ve birleştirme
   t = Date.now();
   const kayitlar = []; const gruplar = new Map(); const karar = { gecti: 0, hata: 0, belirsiz: 0 };
   tumSenaryo.forEach((x, n) => {
     const { s, fn } = calisir[x.fi]; const r = yr.sonuc?.[n];
-    const d = denetle(s, x.g, r);
+    let d; try { d = denetle(s, x.g, r); } catch (e) { hataKaydi(motorHatalari, "denetim", e, { fonksiyon: fn.ad, dosya: fn.dosya, no: n }); karar.motorHatasi = (karar.motorHatasi || 0) + 1; return; }
     const genelKarar = d.some((y) => y.karar === "hata") ? "hata" : d.some((y) => y.karar === "belirsiz") ? "belirsiz" : "gecti"; karar[genelKarar]++;
     kayitlar.push({ no: n, fonksiyon: fn.ad, modul: fn.dosya, kaynak: x.kaynak, kategori: x.k, girdi: x.g, gozlenen: r?.firlatti ? { firlatti: r.firlatti } : r?.donus, karar: genelKarar, denetimler: d.filter((y) => y.karar !== "gecti").map((y) => ({ tur: y.tur, karar: y.karar, beklenen: y.beklenen, gozlenen: y.gozlenen, ozellik: y.ozellik, neden: y.neden })) });
     for (const y of d) if (y.karar !== "gecti") { const an = [fn.dosya, fn.ad, y.tur, y.ozellik || y.neden || ""].join("|"); if (!gruplar.has(an)) gruplar.set(an, { fonksiyon: fn.ad, modul: fn.dosya, kodSatiri: fn.satir, tur: y.tur, ozellik: y.ozellik ?? null, kaynak: y.kaynak ?? null, ornekler: [], kararlar: { hata: 0, belirsiz: 0 } }); const gr = gruplar.get(an); gr.kararlar[y.karar]++; gr.ornekler.push({ no: n, girdi: x.g, beklenen: y.beklenen, gozlenen: y.gozlenen, neden: y.neden, kaynak: x.kaynak, kategori: x.k, karar: y.karar, yer: r?.firlatti?.yer }); }
@@ -261,7 +268,7 @@ export async function tara(girdiYolu, o = {}) {
   const bulgular = [], supheli = [];
   const hataGrup = [...gruplar.values()].filter((g2) => g2.kararlar.hata > 0);
   const tekrarGorev = hataGrup.map((gr) => { const en = gr.ornekler.filter((x) => x.karar === "hata").sort((a, b) => boyut(a.girdi) - boyut(b.girdi))[0]; gr.karsiOrnek = en; const c = calisir.find((x) => x.fn.ad === gr.fonksiyon && x.fn.dosya === gr.modul); return { modul: gr.modul, fonksiyon: gr.fonksiyon, argumanlar: argumanlar(c.fn, c.s, en.girdi).map((v) => (v === undefined ? { __tur: "undefined" } : v)), _c: c }; });
-  const tk = tekrarGorev.length ? await cagrilariYurut(g.kok, tekrarGorev.map(({ _c, ...x }) => x)) : { sonuc: [] };
+  const tk = tekrarGorev.length ? await guvenli("tekrar", () => cagrilariYurut(g.kok, tekrarGorev.map(({ _c, ...x }) => x)), () => ({ sonuc: [] })) : { sonuc: [] };
   hataGrup.forEach((gr, i) => {
     const r = tk.sonuc?.[i]; const d = r ? denetle(tekrarGorev[i]._c.s, gr.karsiOrnek.girdi, r) : [];
     const example = gr.karsiOrnek;
@@ -281,11 +288,11 @@ export async function tara(girdiYolu, o = {}) {
   });
   for (const gr of gruplar.values()) if (gr.kararlar.hata === 0) supheli.push({ fonksiyon: gr.fonksiyon, dosya: gr.modul, denetim: gr.tur, neden: gr.ornekler[0].neden, belirsizSenaryo: gr.kararlar.belirsiz, ornek: { girdi: gr.ornekler[0].girdi, beklenen: gr.ornekler[0].beklenen, gozlenen: gr.ornekler[0].gozlenen } });
   asama.denetimMs = sure(t);
-  if (anlam) await anlamYurut(g.kok, calisir, anlam, kayitlar, bulgular, supheli, o, asama);
+  if (anlam) await guvenli("anlamYurutme", () => anlamYurut(g.kok, calisir, anlam, kayitlar, bulgular, supheli, o, asama), () => null);
   t = Date.now();
-  const testler = await testleriCalistir(g.kok,k.testler);
+  const testler = await guvenli("mevcutTestler", () => testleriCalistir(g.kok,k.testler), () => ({ durum: "motor hatası", kalan: 0, basarisiz: [], failures: [], dosyalar: [] }));
   if (testler.kalan > 0 && !testler.izinEngeli) {
-    const replay = await testleriCalistir(g.kok,k.testler);
+    const replay = await guvenli("mevcutTestTekrar", () => testleriCalistir(g.kok,k.testler), () => ({ durum: "motor hatası", failures: [] }));
     for (const ad of testler.basarisiz) {
       const failures = testler.failures.filter(f=>f.name===ad);
       const same = failures.length===1 && [testler,replay].every(r=>r.exit===1 && r.durum==="çalıştı" &&
@@ -297,7 +304,7 @@ export async function tara(girdiYolu, o = {}) {
     }
   }
   asama.testMs = sure(t);
-  t = Date.now(); const komutlar = await komutlariCalistir(g.kok, k.komutlar, g.dosyalar); asama.komutMs = sure(t);
+  t = Date.now(); const komutlar = await guvenli("komutlar", () => komutlariCalistir(g.kok, k.komutlar, g.dosyalar), () => []); asama.komutMs = sure(t);
   for (const c of komutlar) if (c.durum === "başarısız" || c.durum === "zaman aşımı") (c.yerliHata ? bulgular : supheli).push({ denetim: "belgeliKomut", dosya: c.dosya, belgeSatiri: c.satir, komut: c.komut, cikisKodu: c.cikisKodu, stderr: c.stderr, yenidenUretim: "1/1", kokNedenIddiasi: c.yerliHata ? "belgedeki örnek komut yakalanmamış çalışma zamanı hatasıyla çöktü" : "belgedeki örnek komut sıfır dışı çıkış kodu verdi" });
   t = Date.now();
   // --sema-model: yerel GGUF modeli bu süreçte 127.0.0.1'de başlatılır ve tarama bitince kapatılır.
@@ -307,7 +314,7 @@ export async function tara(girdiYolu, o = {}) {
     semaO = { ...semaO, semaUrl: semaSunucu.url, semaEtiket: semaSunucu.kimlik.ad + ":" + semaSunucu.kimlik.kimlik };
   }
   let sema;
-  try { sema = await schemaTests(g.kok,k.semalar,semaButce,semaO,oncelik,kayitlar,bulgular,supheli,karar); }
+  try { sema = await guvenli("sema", () => schemaTests(g.kok,k.semalar,semaButce,semaO,oncelik,kayitlar,bulgular,supheli,karar), () => ({ tests: 0, hata: true })); }
   finally {
     if (semaSunucu) { const tepe = semaSunucu.kapat(); sema && (sema.model = { ...semaSunucu.kimlik, acilisMs: semaSunucu.acilisMs, tepeRSSMB: tepe }); }
   }
@@ -331,9 +338,10 @@ export async function tara(girdiYolu, o = {}) {
   rapor.sonuc = { properties, sema, senaryo: tumSenaryo.length+sema.tests+extraCount, karar, gecersizAtlanan: gecersiz, fonksiyonKapsami: { cagrilan: fonksiyonKapsami.filter((x) => x.senaryo > 0).length, toplamJs: calisir.length, degerOracleOlan: fonksiyonKapsami.filter((x) => x.degerOracle).length, ayrinti: fonksiyonKapsami }, kumSurecleri: flow.stats.workers + tx.workers + inverse.workers + sema.workers + (yr.surecSayisi || 0) + (tk.surecSayisi || 0), kanitliBulgu: bulgular.length, supheliBulgu: supheli.length, bulgular, supheli, mevcutTestler: testler, belgeliKomutlar: komutlar, ai: { ...aiKatki, ham: ai.cagrilar }, hafiza: { kullanildi: !!oncelik, kategoriAgirligi: oncelik } };
   // Belge–kod tutarlılığı: statik kanıt, çalıştırılmış bulgulardan ayrı sayılır.
   { const t0 = Date.now(); try { const bk = belgeKodDenetle(g.kok, k); rapor.sonuc.belgeKod = bk.istatistik; rapor.sonuc.statikBulgular = bk.bulgular; rapor.sonuc.statikBulgu = bk.bulgular.length; }
-    catch (e) { rapor.sonuc.belgeKod = { hata: String(e?.message || e).slice(0, 200) }; rapor.sonuc.statikBulgular = []; rapor.sonuc.statikBulgu = 0; }
+    catch (e) { hataKaydi(motorHatalari, "belgeKod", e); rapor.sonuc.belgeKod = { hata: String(e?.message || e).slice(0, 200) }; rapor.sonuc.statikBulgular = []; rapor.sonuc.statikBulgu = 0; }
     asama.belgeKodMs = sure(t0); }
   if (anlam) { for (const k of Object.keys(karar)) karar[k] += anlam.rapor.karar[k] || 0; rapor.sonuc.anlam = anlam.rapor; rapor.sonuc.senaryo += anlam.adaylar.length; rapor.sonuc.kanitliBulgu = bulgular.length; rapor.sonuc.supheliBulgu = supheli.length; }
+  rapor.sonuc.motorHatalari = motorHatalari;
   rapor.asama.toplamMs = sure(T0); rapor.bellek = { tarayiciTepeRSSMB: Math.round(process.resourceUsage().maxRSS / 1024), modelSunucusuTepeRSSMB: anlam?.rapor?.model?.tepeRSSMB ?? null };
   return { rapor, kayitlar, flow, kok: g.kok, gecici: g.geciciKlasor };
 }
@@ -362,12 +370,20 @@ export async function taraCli(argv) {
   const yol = argv.find((x, i) => !x.startsWith("--") && !(i > 0 && argv[i - 1].startsWith("--") && !["--hafiza-yaz", "--yalniz-statik", "--ikinci-okuma-yok"].includes(argv[i - 1])));
   if (!yol) { console.error("Kullanım: node cli.mjs scan <proje.zip | klasör> [--cikti dir] [--base önceki.zip] [--akis-plan plan.json | --akis-url http://127.0.0.1:8081/v1] [--butce N] [--tohum N] [--model-url URL] [--hafiza dosya] [--hafiza-yaz] [--yalniz-statik] [--anlam-model model.gguf | --anlam-url URL] [--anlam-cagri N] [--onbellek klasör] [--llm-python yol] [--sema-plan a.json --sema-karsi b.json | --sema-url http://127.0.0.1:8081/v1 | --sema-model model.gguf] [--sema-cagri 6]"); process.exitCode = 2; return; }
   const cikti = arg("cikti", "tarama-raporu");
-  const r = await tara(yol, { base:arg("base"), butce: arg("butce") == null ? undefined : +arg("butce"), tohum: +arg("tohum", 7), modelUrl: arg("model-url"), aiCagri: +arg("ai-cagri", 6), hafiza: arg("hafiza"), hafizaYaz: argv.includes("--hafiza-yaz"), yalnizStatik: argv.includes("--yalniz-statik"),
+  let r;
+  try { r = await tara(yol, { base:arg("base"), butce: arg("butce") == null ? undefined : +arg("butce"), tohum: +arg("tohum", 7), modelUrl: arg("model-url"), aiCagri: +arg("ai-cagri", 6), hafiza: arg("hafiza"), hafizaYaz: argv.includes("--hafiza-yaz"), yalnizStatik: argv.includes("--yalniz-statik"),
     flowUrl:arg("akis-url"), flowPlan:arg("akis-plan"),
     planA:arg("sema-plan"), planB:arg("sema-karsi"), semaUrl:arg("sema-url"), semaModel:arg("sema-model"), semaCagri:+arg("sema-cagri",6),
-    anlamModel: arg("anlam-model"), anlamUrl: arg("anlam-url"), anlamCagri: +arg("anlam-cagri", 30), onbellek: arg("onbellek"), llmPython: arg("llm-python"), ikinciOkuma: !argv.includes("--ikinci-okuma-yok") });
+    anlamModel: arg("anlam-model"), anlamUrl: arg("anlam-url"), anlamCagri: +arg("anlam-cagri", 30), onbellek: arg("onbellek"), llmPython: arg("llm-python"), ikinciOkuma: !argv.includes("--ikinci-okuma-yok") }); }
+  catch (e) {
+    // Tarama bitirilemezse bile ham sonuç kalır: hata rapora yazılır, çıkış kodu 2 olur.
+    mkdirSync(cikti, { recursive: true });
+    writeFileSync(join(cikti, "rapor.json"), JSON.stringify({ surum: 1, tamamlanmadi: true, hata: String(e?.stack || e).slice(0, 2000), girdi: resolve(yol) }, null, 1));
+    console.log(JSON.stringify({ rapor: cikti + "/rapor.json", tamamlanmadi: true, hata: String(e?.message || e).slice(0, 300) }));
+    process.exitCode = 2; return;
+  }
   raporuYaz(cikti, r);
   try { rmSync(r.gecici, { recursive: true, force: true }); } catch {}
   const s = r.rapor.sonuc;
-  console.log(JSON.stringify({ rapor: cikti + "/rapor.json", yalitim: r.rapor.yalitim.kullanilan, fonksiyon: r.rapor.kesif.disaAktarilanFonksiyon, senaryo: s.senaryo ?? 0, kanitli: s.kanitliBulgu ?? 0, statik: s.statikBulgu ?? 0, supheli: s.supheliBulgu ?? 0, sureMs: r.rapor.asama.toplamMs, ...(r.rapor.delta ? {delta:r.rapor.delta.differences,paired:r.rapor.delta.compared,generated:r.rapor.delta.generated,unknown:r.rapor.delta.unknown} : {}), ...(r.rapor.workflow?.eligible ? {workflow:r.rapor.workflow} : {}), ...(s.properties ? {properties:s.properties} : {}), ...(s.sema?.total ? {sema:s.sema} : {}), ...(s.anlam ? { anlam: { model: s.anlam.model?.ad, cagri: s.anlam.cagri, onbellek: s.anlam.onbellekIsabet, aday: s.anlam.calistirilan, kanitli: s.anlam.kanitli, supheli: s.anlam.supheli } } : {}) }));
+  console.log(JSON.stringify({ rapor: cikti + "/rapor.json", yalitim: r.rapor.yalitim.kullanilan, fonksiyon: r.rapor.kesif.disaAktarilanFonksiyon, senaryo: s.senaryo ?? 0, kanitli: s.kanitliBulgu ?? 0, statik: s.statikBulgu ?? 0, supheli: s.supheliBulgu ?? 0, motorHatasi: s.motorHatalari?.length ?? 0, sureMs: r.rapor.asama.toplamMs, ...(r.rapor.delta ? {delta:r.rapor.delta.differences,paired:r.rapor.delta.compared,generated:r.rapor.delta.generated,unknown:r.rapor.delta.unknown} : {}), ...(r.rapor.workflow?.eligible ? {workflow:r.rapor.workflow} : {}), ...(s.properties ? {properties:s.properties} : {}), ...(s.sema?.total ? {sema:s.sema} : {}), ...(s.anlam ? { anlam: { model: s.anlam.model?.ad, cagri: s.anlam.cagri, onbellek: s.anlam.onbellekIsabet, aday: s.anlam.calistirilan, kanitli: s.anlam.kanitli, supheli: s.anlam.supheli } } : {}) }));
 }
