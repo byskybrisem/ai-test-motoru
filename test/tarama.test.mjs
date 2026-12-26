@@ -194,3 +194,13 @@ test("kum havuzu: TypeScript modülü yüklenir, bellek sınırı yine de uygula
   const b = await sandikta({ okunur: [d], argv: [join(d, "buyuk.mjs")], cwd: d, zamanAsimiMs: 15000 });
   assert.notEqual((b.out ?? b.stdout ?? "").trim(), String(4 * 1024 ** 3));
 });
+
+test("JSDoc dönüş tipi: yapılı tipler temel türe çevrilir, anlaşılmayan tipte çekimser kalınır", async () => {
+  const { jsdocTipleri } = await import("../src/tarama/sozlesme-cikar.mjs");
+  assert.deepEqual(jsdocTipleri("{discount:number, net:number}"), ["object"]);
+  assert.deepEqual(jsdocTipleri("{number}"), ["number"]);
+  assert.deepEqual(jsdocTipleri("Array<{code:string}>"), ["array"]);
+  assert.deepEqual(jsdocTipleri("string[]"), ["array"]);
+  assert.deepEqual(jsdocTipleri("?number").sort(), ["null", "number"]);
+  for (const t of ["Date", "Promise<number>", "MyThing", "*", "number|Date"]) assert.equal(jsdocTipleri(t), null);
+});

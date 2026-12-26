@@ -53,6 +53,34 @@ function donusTipi(metin) {
   return t.size ? [...t] : null;
 }
 
+// JSDoc @returns tipini temel türlere çevirir. Anlaşılamayan bir parça (Date, Promise, özel sınıf, typedef, *)
+// varsa tüm denetimden çekimser kalınır: tip metnini düz dizgi olarak karşılaştırmak yanlış alarm üretiyordu.
+export function jsdocTipleri(tip) {
+  if (typeof tip !== "string") return null;
+  let m = tip.trim();
+  if (m.startsWith("{") && m.endsWith("}") && !/^\{\s*[\w$]+\s*\??:/.test(m)) m = m.slice(1, -1).trim();
+  const parcalar = []; let derinlik = 0, bas = 0;
+  for (let i = 0; i < m.length; i++) { const c = m[i]; if ("<({[".includes(c)) derinlik++; else if (">)}]".includes(c)) derinlik--; else if (c === "|" && derinlik === 0) { parcalar.push(m.slice(bas, i)); bas = i + 1; } }
+  parcalar.push(m.slice(bas));
+  const t = new Set();
+  for (let p of parcalar) {
+    p = p.trim(); if (!p) return null;
+    if (p.startsWith("?")) { t.add("null"); p = p.slice(1).trim(); }
+    if (p.startsWith("!")) p = p.slice(1).trim();
+    if (p.startsWith("(") && p.endsWith(")")) { const ic = jsdocTipleri(p.slice(1, -1)); if (!ic) return null; ic.forEach((x) => t.add(x)); continue; }
+    const k = p.toLowerCase();
+    if (/^(number|integer|int|float|double)$/.test(k)) t.add("number");
+    else if (k === "string") t.add("string");
+    else if (/^(boolean|bool)$/.test(k)) t.add("boolean");
+    else if (k === "null") t.add("null");
+    else if (/^(undefined|void)$/.test(k)) t.add("undefined");
+    else if (/\[\]$/.test(k) || /^array(\.?<.*>)?$/.test(k)) t.add("array");
+    else if (/^\{\s*[\w$]+\s*\??:/.test(p) || /^(object|record<.*>)$/.test(k)) t.add("object");
+    else return null;
+  }
+  return t.size ? [...t] : null;
+}
+
 function enumDegerleri(ad, metin) {
   const m = temizle(metin);
   const r = new RegExp(`allowed\\s+${ad.replace(/s$/, "")}s?\\s+([a-z][\\w-]*(?:,\\s*[a-z][\\w-]*)+)`, "i").exec(m);
@@ -75,7 +103,7 @@ export function sozlesmeCikar(fn, belge, genel, jsdocMetin = "") {
     if (t.tur === "sayi") { if (genel.tamsayi) t.tamsayi = true; if (genel.negatifDegil && !(imzali && new RegExp(`signed|${p.ad}`, "i").test(metin))) t.min = 0; if (imzali) delete t.min; }
     s.params[p.ad] = t;
   }
-  const dt = donusTipi(metin) || (fn.jsdoc.find((j) => j.etiket === "returns" || j.etiket === "return")?.tip ? [fn.jsdoc.find((j) => j.etiket === "returns" || j.etiket === "return").tip.toLowerCase().replace("integer", "number")] : null);
+  const dt = donusTipi(metin) || jsdocTipleri(fn.jsdoc.find((j) => j.etiket === "returns" || j.etiket === "return")?.tip);
   if (dt) s.ozellikler.push({ tur: "donusTipi", tipler: dt, kaynak });
   if (!metin) return s;
   const m = sozelDuzelt(temizle(metin)).replace(/\bcannot exceed\b|\bmust not exceed\b|\bmay not exceed\b/gi, "<=");

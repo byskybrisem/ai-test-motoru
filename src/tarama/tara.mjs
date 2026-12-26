@@ -157,12 +157,15 @@ async function anlamYurut(kok, calisir, anlam, kayitlar, bulgular, supheli, o, a
 
 export async function tara(girdiYolu, o = {}) {
   const T0 = Date.now(), asama = {};
-  const butce = o.butce ?? 2000, tohum = o.tohum ?? 7;
-  if (!Number.isSafeInteger(butce) || butce < 0 || butce > 100000) throw Error("Geçersiz senaryo bütçesi");
+  const tohum = o.tohum ?? 7;
+  if (o.butce != null && (!Number.isSafeInteger(o.butce) || o.butce < 0 || o.butce > 100000)) throw Error("Geçersiz senaryo bütçesi");
   let t = Date.now();
   const zipOzeti = !existsSync(girdiYolu) ? null : (() => { try { return createHash("sha256").update(readFileSync(girdiYolu)).digest("hex"); } catch { return null; } })();
   const g = girdiAl(girdiYolu); asama.acmaMs = sure(t);
   t = Date.now(); const k = kesfet(g.kok, g.dosyalar); asama.kesifMs = sure(t);
+  // Bütçe verilmezse proje boyutuna göre ölçeklenir: hedef başına yaklaşık 8 senaryo, 2.000 ile 20.000 arası.
+  const butceOtomatik = o.butce == null;
+  const butce = butceOtomatik ? Math.min(20000, Math.max(2000, 8 * ((k.fonksiyonlar?.length || 0) + (k.semalar?.length || 0)))) : o.butce;
   const dynamic = yetenek().dinamik && !o.yalnizStatik;
   t = Date.now();
   const comparison = o.base ? await changes(g,o.base,{budget:Math.floor(butce/2),seed:tohum,execute:dynamic}) : null;
@@ -188,7 +191,7 @@ export async function tara(girdiYolu, o = {}) {
     yalitim: { ...yet, kullanilan: dinamik ? "dinamik (ağsız ad alanı + Node izin modeli + prlimit + zaman aşımı)" : "yalnız statik", ...(o.yalnizStatik ? { neden: "kullanıcı --yalniz-statik" } : {}) },
     kesif: { semalar:k.semalar, paket: k.paket, dosyaSayisi: k.dosyaSayisi, anlamliSatir: k.satirSayisi, disaAktarilanFonksiyon: k.fonksiyonlar.length, sinif: k.siniflar, cliAdaylari: k.cliAdaylari, belgeImzasi: k.belgeImzalari.length, belgeliKomut: k.komutlar.length, genelKurallar: { tamsayi: genel.tamsayi, negatifDegil: genel.negatifDegil, salt: genel.salt, kaynak: genel.kaynak } },
     sozlesmeler: sozlesmeler.map(({ s }) => ({ fonksiyon: s.fonksiyon, modul: s.modul, kodSatiri: s.kodSatiri, belge: s.belge, params: s.params, onkosullar: s.onkosullar.map((x) => ({ metin: x.metin, kaynak: x.kaynak })), ozellikler: s.ozellikler.map((x) => ({ tur: x.tur, metin: x.metin || (x.tipler ? x.tipler.join("|") : x.deger ?? x.param ?? null), kaynak: x.kaynak })), belirsiz: s.belirsiz })),
-    asama, butce: { senaryo: butce, tohum } };
+    asama, butce: { senaryo: butce, tohum, otomatik: butceOtomatik } };
   rapor.impact=graph.report;
   if (comparison) rapor.delta={...comparison.stats,events:comparison.events};
   if (!dinamik) { rapor.sonuc = { not: "dinamik çalıştırma yapılmadı: " + (o.yalnizStatik ? "kullanıcı isteği" : yet.eksik.join(", ")) }; rapor.asama.toplamMs = sure(T0); return { rapor, kok: g.kok, gecici: g.geciciKlasor }; }
@@ -353,7 +356,7 @@ export async function taraCli(argv) {
   const yol = argv.find((x, i) => !x.startsWith("--") && !(i > 0 && argv[i - 1].startsWith("--") && !["--hafiza-yaz", "--yalniz-statik", "--ikinci-okuma-yok"].includes(argv[i - 1])));
   if (!yol) { console.error("Kullanım: node cli.mjs scan <proje.zip | klasör> [--cikti dir] [--base önceki.zip] [--akis-plan plan.json | --akis-url http://127.0.0.1:8081/v1] [--butce N] [--tohum N] [--model-url URL] [--hafiza dosya] [--hafiza-yaz] [--yalniz-statik] [--anlam-model model.gguf | --anlam-url URL] [--anlam-cagri N] [--onbellek klasör] [--llm-python yol] [--sema-plan a.json --sema-karsi b.json | --sema-url http://127.0.0.1:8081/v1 | --sema-model model.gguf] [--sema-cagri 6]"); process.exitCode = 2; return; }
   const cikti = arg("cikti", "tarama-raporu");
-  const r = await tara(yol, { base:arg("base"), butce: +arg("butce", 2000), tohum: +arg("tohum", 7), modelUrl: arg("model-url"), aiCagri: +arg("ai-cagri", 6), hafiza: arg("hafiza"), hafizaYaz: argv.includes("--hafiza-yaz"), yalnizStatik: argv.includes("--yalniz-statik"),
+  const r = await tara(yol, { base:arg("base"), butce: arg("butce") == null ? undefined : +arg("butce"), tohum: +arg("tohum", 7), modelUrl: arg("model-url"), aiCagri: +arg("ai-cagri", 6), hafiza: arg("hafiza"), hafizaYaz: argv.includes("--hafiza-yaz"), yalnizStatik: argv.includes("--yalniz-statik"),
     flowUrl:arg("akis-url"), flowPlan:arg("akis-plan"),
     planA:arg("sema-plan"), planB:arg("sema-karsi"), semaUrl:arg("sema-url"), semaModel:arg("sema-model"), semaCagri:+arg("sema-cagri",6),
     anlamModel: arg("anlam-model"), anlamUrl: arg("anlam-url"), anlamCagri: +arg("anlam-cagri", 30), onbellek: arg("onbellek"), llmPython: arg("llm-python"), ikinciOkuma: !argv.includes("--ikinci-okuma-yok") });
