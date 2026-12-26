@@ -104,3 +104,21 @@ test("even unanimous model disagreements stay out of verified memory",async t=>{
   assert.equal(r.rapor.sonuc.kanitliBulgu,0);
   assert.equal(existsSync(hafiza),false);
 });
+
+test("yerel model planlayıcısına kaynak kodu gitmez, yalnız sözleşme gider", async t => {
+  const requests=[];
+  const server = createServer(async(req,res)=>{
+    let text=""; for await (const c of req) text+=c;
+    requests.push(text);
+    res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(raw)}}]}));
+  });
+  await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
+  t.after(()=>server.close());
+  const run=planner({semaUrl:"http://127.0.0.1:"+server.address().port+"/v1",semaCagri:2},{calls:0,modelMs:0,tokens:0,invalid:0});
+  await run(schema,{focus:{source:"weigh(input){return {used:input.mass}}"}});
+  assert.equal(requests.length,2);
+  for (const body of requests) {
+    assert.ok(body.includes("twice its weight"));
+    assert.ok(!body.includes("return") && !body.includes("input.mass") && !body.includes("focus"));
+  }
+});

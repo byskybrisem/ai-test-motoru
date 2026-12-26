@@ -295,7 +295,17 @@ export async function tara(girdiYolu, o = {}) {
   t = Date.now(); const komutlar = await komutlariCalistir(g.kok, k.komutlar, g.dosyalar); asama.komutMs = sure(t);
   for (const c of komutlar) if (c.durum === "başarısız" || c.durum === "zaman aşımı") (c.yerliHata ? bulgular : supheli).push({ denetim: "belgeliKomut", dosya: c.dosya, belgeSatiri: c.satir, komut: c.komut, cikisKodu: c.cikisKodu, stderr: c.stderr, yenidenUretim: "1/1", kokNedenIddiasi: c.yerliHata ? "belgedeki örnek komut yakalanmamış çalışma zamanı hatasıyla çöktü" : "belgedeki örnek komut sıfır dışı çıkış kodu verdi" });
   t = Date.now();
-  const sema = await schemaTests(g.kok,k.semalar,semaButce,{...o,graph},oncelik,kayitlar,bulgular,supheli,karar);
+  // --sema-model: yerel GGUF modeli bu süreçte 127.0.0.1'de başlatılır ve tarama bitince kapatılır.
+  let semaSunucu = null, semaO = { ...o, graph };
+  if (o.semaModel && k.semalar.length && !o.semaUrl && !o.planA) {
+    semaSunucu = await modelBaslat({ dosya: o.semaModel, python: o.llmPython || undefined });
+    semaO = { ...semaO, semaUrl: semaSunucu.url, semaEtiket: semaSunucu.kimlik.ad + ":" + semaSunucu.kimlik.kimlik };
+  }
+  let sema;
+  try { sema = await schemaTests(g.kok,k.semalar,semaButce,semaO,oncelik,kayitlar,bulgular,supheli,karar); }
+  finally {
+    if (semaSunucu) { const tepe = semaSunucu.kapat(); sema && (sema.model = { ...semaSunucu.kimlik, acilisMs: semaSunucu.acilisMs, tepeRSSMB: tepe }); }
+  }
   asama.semaMs = sure(t);
   for (const part of extra) {
     for (const row of part.records) {
@@ -341,11 +351,11 @@ export function raporuYaz(dir, { rapor, kayitlar, flow }) {
 export async function taraCli(argv) {
   const arg = (a, v) => { const i = argv.indexOf("--" + a); return i >= 0 ? argv[i + 1] : v; };
   const yol = argv.find((x, i) => !x.startsWith("--") && !(i > 0 && argv[i - 1].startsWith("--") && !["--hafiza-yaz", "--yalniz-statik", "--ikinci-okuma-yok"].includes(argv[i - 1])));
-  if (!yol) { console.error("Kullanım: node cli.mjs scan <proje.zip | klasör> [--cikti dir] [--base önceki.zip] [--akis-plan plan.json | --akis-url http://127.0.0.1:8081/v1] [--butce N] [--tohum N] [--model-url URL] [--hafiza dosya] [--hafiza-yaz] [--yalniz-statik] [--anlam-model model.gguf | --anlam-url URL] [--anlam-cagri N] [--onbellek klasör] [--llm-python yol] [--sema-plan a.json --sema-karsi b.json | --sema-url http://127.0.0.1:8081/v1 --sema-cagri 6]"); process.exitCode = 2; return; }
+  if (!yol) { console.error("Kullanım: node cli.mjs scan <proje.zip | klasör> [--cikti dir] [--base önceki.zip] [--akis-plan plan.json | --akis-url http://127.0.0.1:8081/v1] [--butce N] [--tohum N] [--model-url URL] [--hafiza dosya] [--hafiza-yaz] [--yalniz-statik] [--anlam-model model.gguf | --anlam-url URL] [--anlam-cagri N] [--onbellek klasör] [--llm-python yol] [--sema-plan a.json --sema-karsi b.json | --sema-url http://127.0.0.1:8081/v1 | --sema-model model.gguf] [--sema-cagri 6]"); process.exitCode = 2; return; }
   const cikti = arg("cikti", "tarama-raporu");
   const r = await tara(yol, { base:arg("base"), butce: +arg("butce", 2000), tohum: +arg("tohum", 7), modelUrl: arg("model-url"), aiCagri: +arg("ai-cagri", 6), hafiza: arg("hafiza"), hafizaYaz: argv.includes("--hafiza-yaz"), yalnizStatik: argv.includes("--yalniz-statik"),
     flowUrl:arg("akis-url"), flowPlan:arg("akis-plan"),
-    planA:arg("sema-plan"), planB:arg("sema-karsi"), semaUrl:arg("sema-url"), semaCagri:+arg("sema-cagri",6),
+    planA:arg("sema-plan"), planB:arg("sema-karsi"), semaUrl:arg("sema-url"), semaModel:arg("sema-model"), semaCagri:+arg("sema-cagri",6),
     anlamModel: arg("anlam-model"), anlamUrl: arg("anlam-url"), anlamCagri: +arg("anlam-cagri", 30), onbellek: arg("onbellek"), llmPython: arg("llm-python"), ikinciOkuma: !argv.includes("--ikinci-okuma-yok") });
   raporuYaz(cikti, r);
   try { rmSync(r.gecici, { recursive: true, force: true }); } catch {}

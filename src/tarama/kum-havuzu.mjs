@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 // Yalıtılmış çalıştırma. Yabancı kod yalnız şu dört kat birlikte varsa çalışır:
 //  1) ağ ad alanı (unshare -n): dış ağ yok   2) Node izin modeli (--permission): yalnız hedef klasörü okunur,
-//     yazma, alt süreç, worker ve yerel eklenti yok   3) prlimit: bellek ve CPU sınırı   4) duvar saati zaman aşımı + SIGKILL.
+//     yazma, alt süreç, worker ve yerel eklenti yok   3) prlimit: yazılabilir bellek (RLIMIT_DATA) ve CPU sınırı   4) duvar saati zaman aşımı + SIGKILL.
 // Biri eksikse dinamik çalıştırma kapalıdır ve rapor "yalnız statik" der. Ortam değişkenleri aktarılmaz.
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -14,7 +14,7 @@ export function yetenek() {
   if (_yetenek) return _yetenek;
   const dene = (k, a) => { try { return spawnSync(k, a, { timeout: 10000, stdio: "pipe", env: {} }).status === 0; } catch { return false; } };
   const ag = dene("unshare", [...UNSHARE, "true"]);
-  const sinir = dene("prlimit", ["--as=4000000000", "--", "true"]);
+  const sinir = dene("prlimit", ["--data=4000000000", "--", "true"]);
   const izin = dene(process.execPath, ["--permission", "-e", "1"]);
   const kacak = izin && !dene(process.execPath, ["--permission", "-e", "require('fs').readFileSync('/proc/self/status')"]);
   const eksik = [!ag && "ağ ad alanı (unshare -n)", !sinir && "kaynak sınırı (prlimit)", !(izin && kacak) && "Node izin modeli (--permission)"].filter(Boolean);
@@ -25,7 +25,10 @@ export function sandikta({ okunur, argv, stdin = "", cwd, zamanAsimiMs = 15000, 
   const y = yetenek();
   if (!y.dinamik) return Promise.resolve({ calismadi: true, neden: "yalıtım eksik: " + y.eksik.join(", ") });
   const nodeArg = ["--permission", ...okunur.map((p) => "--allow-fs-read=" + p), "--max-old-space-size=" + bellekMB, "--disable-proto=delete", ...argv];
-  const tam = [...UNSHARE, "prlimit", `--as=${(bellekMB + 2048) * 1024 * 1024}`, `--cpu=${cpuSn}`, "--core=0", "--", process.execPath, ...nodeArg];
+  // RLIMIT_DATA, yazılabilir özel belleği (yığın, Buffer, malloc) sınırlar. RLIMIT_AS kullanılmaz: Node 22'nin
+  // TypeScript tip silme katmanı (WebAssembly) çok büyük ama erişilmeyen adres alanı ayırır ve --as ile
+  // her .ts modülü sessizce yüklenemez hale geliyordu.
+  const tam = [...UNSHARE, "prlimit", `--data=${(bellekMB + 2048) * 1024 * 1024}`, `--cpu=${cpuSn}`, "--core=0", "--", process.execPath, ...nodeArg];
   return new Promise((coz) => {
     const t0 = Date.now(); let out = "", err = "", tasti = false, bitti = false;
     const c = spawn("unshare", tam, { cwd, env: { TZ: "UTC", LANG: "C.UTF-8" }, stdio: ["pipe", "pipe", "pipe"] });

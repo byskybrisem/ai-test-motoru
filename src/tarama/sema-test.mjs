@@ -66,7 +66,8 @@ export async function schemaTests(root,schemas,budget,options,weights,records,co
   for (const [i,schema] of schemas.entries()) {
     const limit = Math.floor(budget/schemas.length) + Number(i < budget%schemas.length);
     if (!limit) break;
-    const plans = await pair(schema,options.graph?.context(schema.modul,schema.line));
+    // Modele kaynak kod parçası verilmez: beklenti yalnız sözleşmeden türetilmeli, gövdeden kopyalanmamalı.
+    const plans = await pair(schema);
     stats.acceptedPlans += plans.filter(Boolean).length;
     const properties = infer(schema.contract);
     stats.invariants += properties.length;

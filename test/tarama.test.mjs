@@ -179,3 +179,18 @@ test("CLI: node cli.mjs scan <zip> rapor.json üretir", { skip: !DINAMIK && !ZOR
   assert.ok(rapor.girdi.atlanan.some((a) => a.ad.endsWith(".env")));
   assert.ok(existsSync(join(d, "rapor", "senaryolar.jsonl")));
 });
+
+test("kum havuzu: TypeScript modülü yüklenir, bellek sınırı yine de uygulanır", async (t) => {
+  if (!yetenek().dinamik) return t.skip("yalıtım yok");
+  const d = mkdtempSync(join(tmpdir(), "kum-ts-"));
+  t.after(() => rmSync(d, { recursive: true, force: true }));
+  writeFileSync(join(d, "m.ts"), "export const ikiKat = (n: number): number => n * 2;\n");
+  writeFileSync(join(d, "ts.mjs"), `const m = await import(${JSON.stringify(join(d, "m.ts"))}); console.log(m.ikiKat(21));`);
+  writeFileSync(join(d, "buyuk.mjs"), "const b = Buffer.alloc(4 * 1024 ** 3); console.log(b.length);");
+  if (process.features.typescript) {
+    const ts = await sandikta({ okunur: [d], argv: [join(d, "ts.mjs")], cwd: d, zamanAsimiMs: 15000 });
+    assert.equal(ts.out?.trim?.() ?? ts.stdout?.trim?.(), "42", JSON.stringify(ts).slice(0, 400));
+  }
+  const b = await sandikta({ okunur: [d], argv: [join(d, "buyuk.mjs")], cwd: d, zamanAsimiMs: 15000 });
+  assert.notEqual((b.out ?? b.stdout ?? "").trim(), String(4 * 1024 ** 3));
+});

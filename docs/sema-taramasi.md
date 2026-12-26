@@ -39,3 +39,11 @@ Formül dili yalnız girdi isimleri, tamsayı ve mantıksal sabitler, dört işl
 - `semaTip` yalnız açık zorunlu alan ya da tür ihlalinin yeniden üretilmesiyle kanıtlı sayılır. Sınırların tümünün anlamsal geçerliliği ve belgenin doğruluğu yine kullanıcıya bağlıdır.
 - `--hafiza oruntu.jsonl --hafiza-yaz` yalnız kanıtlı bulguların genel girdi kategorisini ve denetim türünü kaydeder. `--hafiza oruntu.jsonl` bu dönüşümlere sonraki taramada öncelik verir. Model tahminleri veya eski beklenen değerler bellekten karara taşınmaz. Kör ölçümlerde yazmayı kapatın.
 - `compare` içindeki `model.corroborated` aynı girdide referansın beklentiyle eşleştiği aday sayısıdır. `same` aynı gözlemi iki sürümün de verdiğini, `unknown` yeterli kanıt bulunmadığını belirtir. Sonuçlar karar motoruna geri beslenmez.
+
+## Yerel GGUF modeliyle tek komut
+
+```sh
+node cli.mjs scan uygulama.zip --cikti yerel --sema-model qwen.gguf --llm-python /yol/python --sema-cagri 90 [--onbellek klasör]
+```
+
+Model 127.0.0.1'de başlatılır, tarama bitince kapatılır. Modele yalnız sözleşme (başlık, kural metni, alan tanımları) gider; kaynak kodu veya çağrı bağlamı gönderilmez. Çıktı, sözleşmeye göre kurulan kesin bir JSON şemasıyla sınırlanır. Kendi küçük hatalı/temiz geliştirme setimizde (`test/tarama/gelistirme-sema`) Qwen2.5 1.5B ve 3B iki türetmede aynı yanlış formülde uyuşabildi ("yukarı yuvarla" yerine `round`, mutlak değer gibi). Bu yüzden `semaModel` sonuçları aday olarak kalır, kanıtlı bulguya terfi etmez.
