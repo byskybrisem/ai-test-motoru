@@ -204,3 +204,25 @@ test("JSDoc dönüş tipi: yapılı tipler temel türe çevrilir, anlaşılmayan
   assert.deepEqual(jsdocTipleri("?number").sort(), ["null", "number"]);
   for (const t of ["Date", "Promise<number>", "MyThing", "*", "number|Date"]) assert.equal(jsdocTipleri(t), null);
 });
+
+test("belge–kod: eşik, yuvarlama ve sınır yönü çelişkileri; temiz kodda sessiz", async (t) => {
+  const { belgeKodDenetle } = await import("../src/tarama/belge-kod.mjs");
+  const yap = (kod) => {
+    const d = mkdtempSync(join(tmpdir(), "bk-")); t.after(() => rmSync(d, { recursive: true, force: true }));
+    mkdirSync(join(d, "src"));
+    writeFileSync(join(d, "README.md"), "# Parking\n\n## Fees\n\nStays of 3 hours or more pay the day rate. The parked minutes are rounded up to whole minutes.\n\n## Discounts\n\nThe member price is never below the minimum price.\n\nFrequent parkers may have at most five passes.\n");
+    writeFileSync(join(d, "src/fees.js"), kod);
+    return belgeKodDenetle(d, { belgeler: ["README.md"], kaynak: ["src/fees.js"] });
+  };
+  const temiz = `export const DAY_RATE_HOURS = 3;
+export function dayRate(stayHours) { return stayHours >= DAY_RATE_HOURS; }
+export function parkedMinutes(parkedMs) { return Math.ceil(parkedMs / 60000); }
+export function memberPrice(price, minimumPrice) { return Math.max(price * 0.9, minimumPrice); }
+export function canBuyPass(passes) { return passes < 5; }`;
+  assert.equal(yap(temiz).bulgular.length, 0);
+  const hatali = temiz.replace(">= DAY_RATE_HOURS", "> DAY_RATE_HOURS").replace("Math.ceil(parkedMs", "Math.floor(parkedMs").replace("Math.max(price", "Math.min(price");
+  const r = yap(hatali);
+  assert.deepEqual(r.bulgular.map((b) => b.denetim).sort(), ["belgeKod.esik", "belgeKod.sinirYonu", "belgeKod.yuvarlama"]);
+  // Kapasite sorusu (can/may) "önce mi sonra mı" belirsizliği yüzünden bulgu üretmez.
+  assert.equal(yap(temiz.replace("passes < 5", "passes <= 5")).bulgular.length, 0);
+});
